@@ -26,19 +26,25 @@ input:focus,select:focus{outline:1px solid var(--green);border-color:var(--green
 table{width:100%;border-collapse:collapse;font-size:13px}td{padding:9px 3px;border-bottom:1px solid #1d2c24}td:last-child{text-align:right;font-weight:700}
 button:disabled{opacity:.5;cursor:not-allowed}.notice{background:#292516;border:1px solid #5b4c25;color:#e8d69b;padding:11px;border-radius:10px;font-size:12px;line-height:1.5}
 .hidden{display:none}.foot{color:var(--muted);font-size:11px;text-align:center;padding:16px}
-canvas{width:100%;height:220px;display:block;background:#080f0c;border:1px solid #1b2d24;border-radius:10px;margin-top:10px}
+.chart-wrap{position:relative;margin-top:8px}
+canvas{width:100%;height:300px;display:block;background:#080f0c;border:1px solid #1b2d24;border-radius:10px;touch-action:none;cursor:crosshair}
 .price-card{padding:17px 16px 13px;border-color:#23533d;background:linear-gradient(135deg,#10251a 0%,#0b1510 60%,#09100c 100%)}
 .price-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.price-caption{font-size:12px;color:#9aafa2;letter-spacing:.3px}
 .live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 9px #00c087;margin-right:5px}
 .price-main{margin:9px 0 8px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.price-unit{font-size:13px;color:#9aafa2}
 .price-change{font-size:13px;font-weight:750;padding:5px 8px;border-radius:7px;background:#10271d}
 .price-foot{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:11px;color:var(--muted)}
-.chart-toolbar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap}
+.chart-toolbar{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:12px;flex-wrap:wrap}
 .chart-tabs{display:inline-flex;background:#070d0a;border:1px solid #1e3329;border-radius:8px;padding:2px;gap:2px}
 .chart-tabs button{border:none;background:transparent;color:var(--muted);font-size:11px;font-weight:700;padding:5px 10px;border-radius:6px;cursor:pointer}
 .chart-tabs button.active{background:#0b4231;color:#35e0a8}
+.zoom-tools{display:inline-flex;align-items:center;gap:4px}
+.zoom-btn{border:1px solid #1e3329;background:#09120e;color:#b7cbc0;font-size:11px;font-weight:700;padding:4px 8px;border-radius:6px;cursor:pointer;line-height:1.2}
+.zoom-btn:active{background:#12271e}
 .chart-meta{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
-@media(min-width:600px){.metrics{grid-template-columns:repeat(4,1fr)}}
+.ohlc-bar{margin-top:8px;padding:7px 10px;background:#070d0a;border:1px solid #1a2d23;border-radius:8px;font-size:11px;line-height:1.55;font-variant-numeric:tabular-nums;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.ohlc-bar span b{font-weight:750}
+@media(min-width:600px){.metrics{grid-template-columns:repeat(4,1fr)}canvas{height:340px}}
 
 </style></head>
 <body>
@@ -61,12 +67,22 @@ canvas{width:100%;height:220px;display:block;background:#080f0c;border:1px solid
  <div class="chart-toolbar">
   <div class="chart-tabs" id="chartTabs">
    <button class="active" data-mode="live">实时盘图 (5s)</button>
-   <button data-mode="kline">K线盘图</button>
+   <button data-mode="kline">K线详图</button>
+  </div>
+  <div class="zoom-tools">
+   <button class="zoom-btn" id="zoomIn" title="放大">＋</button>
+   <button class="zoom-btn" id="zoomOut" title="缩小">－</button>
+   <button class="zoom-btn" id="zoomReset" title="重置缩放">重置</button>
   </div>
   <span class="chart-meta" id="chartMeta">等待实时点位…</span>
  </div>
- <canvas id="chart" width="700" height="220"></canvas>
- <div class="tiny muted" id="chartHint" style="margin-top:8px">实时盘图每 5 秒自动记录最新成交价；点击“分析行情”可查看完整周期 K 线及 EMA 均线。</div>
+ <div class="ohlc-bar" id="ohlcBar">
+  <span class="muted">点击或滑动盘图查看任意时刻价格、开高低收与均线数值</span>
+ </div>
+ <div class="chart-wrap">
+  <canvas id="chart" width="700" height="300"></canvas>
+ </div>
+ <div class="tiny muted" id="chartHint" style="margin-top:8px">支持双指/滚轮放大缩小、左右拖动查看历史、点击或按住查看十字准星精确价格。</div>
  </div>
 <div class="card">
 <div class="row"><b>策略判断</b><span class="pill" id="signalTag">尚未分析</span></div>
@@ -119,19 +135,45 @@ const $=id=>document.getElementById(id);
 let candles=[], lastAnalysis=null;
 let liveTicks=[], chartMode='live', activePairKey='';
 
+// 交互式缩放、平移与十字准星状态
+const view={
+ kVis:60,      // K线视图当前显示根数
+ kOffset:0,    // 距离最新一根K线的偏移量（0表示最右侧为最新K线）
+ lVis:80,      // 实时盘图当前显示点数
+ lOffset:0,    // 距离最新实时点的偏移量
+ hoverIdx:-1,  // 当前选中的索引（相对全量数组）
+ crossY:null,  // 当前光标/手指Y坐标（用于显示水平价格标尺）
+ dragging:false,
+ dragStartX:0,
+ dragStartOffset:0,
+ pinchDist:0,
+ pinchStartVis:60
+};
+
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));b.classList.add('active');['analysis','mtf','risk','backtest','ai','method'].forEach(t=>$(t).classList.toggle('hidden',t!==b.dataset.tab));});
 
 function setChartMode(mode){
  chartMode=mode;
+ view.hoverIdx=-1;
+ view.crossY=null;
  document.querySelectorAll('#chartTabs button').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
  $('chartHint').textContent=mode==='live'
-  ?'实时盘图每 5 秒自动记录最新成交价（最多保留最近 120 个点位）；可切换查看 K 线盘图。'
-  :'K线盘图展示最近 70 根周期 K 线及 EMA20（黄）/ EMA50（青）；最新价格会实时同步。';
+  ?'实时盘图（5秒采样）：双指捏合或滚轮可缩放，左右拖动翻看，点击/按住查看十字准星价格。'
+  :'K线详图（含成交量副图与EMA20/50/200）：双指/滚轮缩放，左右拖动查看历史，点击查看开高低收。';
+ updateInfoBar();
  renderActiveChart();
 }
 document.querySelectorAll('#chartTabs button').forEach(b=>b.onclick=()=>setChartMode(b.dataset.mode));
 
 function fmt(n){if(!Number.isFinite(n))return '--';return n>=100? n.toLocaleString('en-US',{maximumFractionDigits:2}):n.toPrecision(6)}
+function fmtVol(v){if(!Number.isFinite(v))return '--';if(v>=1e6)return (v/1e6).toFixed(2)+'M';if(v>=1e3)return (v/1e3).toFixed(2)+'K';return v.toFixed(2)}
+function fmtTime(ts,includeDate=false){
+ if(!Number.isFinite(ts))return '--';
+ const d=new Date(ts);
+ const hm=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+ if(!includeDate)return d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+ return `${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${hm}`;
+}
 function ema(a,p){let k=2/(p+1),out=[],v=a[0];for(let x of a){v=x*k+v*(1-k);out.push(v)}return out}
 function rsi(a,p=14){if(a.length<=p)return NaN;let g=0,l=0;for(let i=1;i<=p;i++){let d=a[i]-a[i-1];g+=Math.max(0,d);l+=Math.max(0,-d)}g/=p;l/=p;let v=[];for(let i=p+1;i<a.length;i++){let d=a[i]-a[i-1];g=(g*(p-1)+Math.max(0,d))/p;l=(l*(p-1)+Math.max(0,-d))/p}return l===0?100:100-100/(1+g/l)}
 function atr(cs,p=14){let trs=[];for(let i=1;i<cs.length;i++){let c=cs[i],prev=cs[i-1];trs.push(Math.max(c.h-c.l,Math.abs(c.h-prev.c),Math.abs(c.l-prev.c)))}return trs.slice(-p).reduce((a,b)=>a+b,0)/Math.min(p,trs.length)}
@@ -158,11 +200,92 @@ async function requestJson(url, exchange){
  return data;
 }
 
+// 缩放与平移边界限制
+function clampView(){
+ if(chartMode==='kline'){
+  const total=candles.length;
+  if(!total){view.kOffset=0;return;}
+  view.kVis=Math.max(15,Math.min(Math.max(15,total),Math.round(view.kVis)));
+  const maxOff=Math.max(0,total-view.kVis);
+  view.kOffset=Math.max(0,Math.min(maxOff,Math.round(view.kOffset)));
+ }else{
+  const total=liveTicks.length;
+  if(!total){view.lOffset=0;return;}
+  view.lVis=Math.max(15,Math.min(Math.max(15,total),Math.round(view.lVis)));
+  const maxOff=Math.max(0,total-view.lVis);
+  view.lOffset=Math.max(0,Math.min(maxOff,Math.round(view.lOffset)));
+ }
+}
+
+function zoomBy(factor){
+ if(chartMode==='kline'){
+  view.kVis=Math.round(view.kVis*factor);
+ }else{
+  view.lVis=Math.round(view.lVis*factor);
+ }
+ clampView();
+ updateInfoBar();
+ renderActiveChart();
+}
+$('zoomIn').onclick=()=>zoomBy(0.75);
+$('zoomOut').onclick=()=>zoomBy(1.35);
+$('zoomReset').onclick=()=>{
+ if(chartMode==='kline'){view.kVis=60;view.kOffset=0;}
+ else{view.lVis=80;view.lOffset=0;}
+ view.hoverIdx=-1;view.crossY=null;
+ clampView();updateInfoBar();renderActiveChart();
+};
+
+// 顶部 OHLC / 选中点信息条更新
+function updateInfoBar(){
+ const bar=$('ohlcBar');
+ if(chartMode==='kline'){
+  if(!candles.length){
+   bar.innerHTML='<span class="muted">点击“分析行情”加载K线后，可点击或拖动查看任意一根K线的开高低收与均线</span>';
+   return;
+  }
+  const idx=(view.hoverIdx>=0&&view.hoverIdx<candles.length)?view.hoverIdx:candles.length-1;
+  const d=candles[idx];
+  const cl=candles.map(x=>x.c);
+  const e20=ema(cl,20)[idx], e50=ema(cl,50)[idx], e200=ema(cl,200)[idx];
+  const chg=d.o>0?((d.c-d.o)/d.o*100):0;
+  const col=d.c>=d.o?'var(--green)':'var(--red)';
+  const tag=view.hoverIdx>=0?'选中':'最新';
+  bar.innerHTML=`
+   <span style="color:#a9c8b7">[${tag}] ${fmtTime(d.t,true)}</span>
+   <span>开 <b>${fmt(d.o)}</b></span>
+   <span>高 <b class="green">${fmt(d.h)}</b></span>
+   <span>低 <b class="red">${fmt(d.l)}</b></span>
+   <span>收 <b style="color:${col}">${fmt(d.c)}</b> (${chg>=0?'+':''}${chg.toFixed(2)}%)</span>
+   <span>量 <b>${fmtVol(d.v)}</b></span>
+   <span style="color:#d6b45d">EMA20 ${fmt(e20)}</span>
+   <span style="color:#55b8a0">EMA50 ${fmt(e50)}</span>
+   <span style="color:#a882ff">EMA200 ${fmt(e200)}</span>
+  `;
+ }else{
+  if(!liveTicks.length){
+   bar.innerHTML='<span class="muted">正在连接实时报价，点击或滑动盘图可查看具体时间点的精确价格</span>';
+   return;
+  }
+  const idx=(view.hoverIdx>=0&&view.hoverIdx<liveTicks.length)?view.hoverIdx:liveTicks.length-1;
+  const pt=liveTicks[idx];
+  const baseP=liveTicks[0].p;
+  const diffPct=baseP>0?((pt.p-baseP)/baseP*100):0;
+  const col=pt.p>=baseP?'var(--green)':'var(--red)';
+  const tag=view.hoverIdx>=0?'定位':'实时';
+  bar.innerHTML=`
+   <span style="color:#a9c8b7">[${tag}] ${fmtTime(pt.t,false)}</span>
+   <span>价格 <b style="color:${col};font-size:13px">${fmt(pt.p)} USDT</b></span>
+   <span>较起点 <b style="color:${col}">${diffPct>=0?'+':''}${diffPct.toFixed(3)}%</b></span>
+  `;
+ }
+}
+
 // 高清 Canvas 尺寸适配
 function prepCanvas(){
  const c=$('chart'), dpr=Math.min(window.devicePixelRatio||1,2);
  const rect=c.getBoundingClientRect();
- const w=Math.max(300,Math.round(rect.width||700)), h=Math.max(180,Math.round(rect.height||220));
+ const w=Math.max(300,Math.round(rect.width||700)), h=Math.max(240,Math.round(rect.height||300));
  if(c.width!==w*dpr||c.height!==h*dpr){c.width=w*dpr;c.height=h*dpr;}
  const ctx=c.getContext('2d');
  ctx.setTransform(dpr,0,0,dpr,0,0);
@@ -170,7 +293,64 @@ function prepCanvas(){
  return {ctx,w,h};
 }
 
-// 绘制实时价格折线盘图
+// 计算当前可见区间切片
+function getVisibleSlice(){
+ clampView();
+ if(chartMode==='kline'){
+  const total=candles.length;
+  const end=total-view.kOffset;
+  const start=Math.max(0,end-view.kVis);
+  return {start,end,total};
+ }else{
+  const total=liveTicks.length;
+  const end=total-view.lOffset;
+  const start=Math.max(0,end-view.lVis);
+  return {start,end,total};
+ }
+}
+
+// 绘制十字准星与坐标轴价格标牌
+function drawCrosshair(ctx,w,h,padL,padR,padT,plotH,lo,hi,selX,selY,selPrice,timeStr){
+ if(selX==null)return;
+ const yPos=view.crossY!=null?Math.max(padT,Math.min(padT+plotH,view.crossY)):selY;
+ const cursorPrice=hi-((yPos-padT)/plotH)*(hi-lo);
+
+ ctx.save();
+ ctx.strokeStyle='rgba(232,242,236,0.45)';
+ ctx.setLineDash([4,4]);
+ ctx.lineWidth=1;
+
+ // 垂直线
+ ctx.beginPath();ctx.moveTo(selX,padT);ctx.lineTo(selX,h-20);ctx.stroke();
+ // 水平线
+ ctx.beginPath();ctx.moveTo(padL,yPos);ctx.lineTo(w-padR,yPos);ctx.stroke();
+ ctx.restore();
+
+ // 交点高亮圆圈
+ ctx.fillStyle='#ffffff';
+ ctx.beginPath();ctx.arc(selX,selY,3.5,0,Math.PI*2);ctx.fill();
+
+ // 右侧价格标牌（显示光标对应价位）
+ const tagW=padR-4, tagH=17, tagY=Math.max(2,Math.min(h-20-tagH,yPos-tagH/2));
+ ctx.fillStyle='#2b463a';
+ ctx.beginPath();ctx.roundRect(w-padR+2,tagY,tagW,tagH,4);ctx.fill();
+ ctx.strokeStyle='#55b8a0';ctx.lineWidth=1;ctx.stroke();
+ ctx.fillStyle='#e8f2ec';ctx.font='bold 10px ui-monospace,SFMono-Regular,monospace';ctx.textAlign='left';
+ ctx.fillText(fmt(cursorPrice),w-padR+5,tagY+12);
+
+ // 底部时间标牌
+ if(timeStr){
+  ctx.font='10px ui-monospace,SFMono-Regular,monospace';
+  const tw=ctx.measureText(timeStr).width+12;
+  const tx=Math.max(padL,Math.min(w-padR-tw,selX-tw/2));
+  ctx.fillStyle='#2b463a';
+  ctx.beginPath();ctx.roundRect(tx,h-18,tw,15,4);ctx.fill();
+  ctx.fillStyle='#e8f2ec';ctx.textAlign='center';
+  ctx.fillText(timeStr,tx+tw/2,h-7);
+ }
+}
+
+// 绘制实时价格折线盘图（支持缩放、平移、十字准星）
 function drawLiveChart(){
  const {ctx,w,h}=prepCanvas();
  if(!liveTicks.length){
@@ -179,21 +359,22 @@ function drawLiveChart(){
   $('chartMeta').textContent='等待实时点位…';
   return;
  }
- const pts=liveTicks.slice(-120);
+ const {start,end,total}=getVisibleSlice();
+ const pts=liveTicks.slice(start,end);
  const prices=pts.map(p=>p.p);
  const rawLo=Math.min(...prices), rawHi=Math.max(...prices);
  const span=rawHi-rawLo;
- const pad=span>0?span*0.18:Math.max(rawHi*0.0005,0.01);
+ const pad=span>0?span*0.16:Math.max(rawHi*0.0005,0.01);
  const lo=rawLo-pad, hi=rawHi+pad;
- const padL=10, padR=66, padT=18, padB=22;
+ const padL=10, padR=68, padT=16, padB=22;
  const plotW=w-padL-padR, plotH=h-padT-padB;
  const yOf=v=>padT+(1-(v-lo)/(hi-lo))*plotH;
 
  // 水平参考网格与右侧价格刻度
  ctx.font='10px ui-monospace,SFMono-Regular,monospace';
  ctx.textAlign='left';
- for(let i=0;i<=3;i++){
-  const ratio=i/3;
+ for(let i=0;i<=4;i++){
+  const ratio=i/4;
   const yy=padT+ratio*plotH;
   const val=hi-ratio*(hi-lo);
   ctx.strokeStyle='#15241d';ctx.lineWidth=1;
@@ -209,14 +390,13 @@ function drawLiveChart(){
  grad.addColorStop(0,isUp?'rgba(0,192,135,0.28)':'rgba(240,91,104,0.28)');
  grad.addColorStop(1,'rgba(8,15,12,0.0)');
 
+ const step=pts.length>1?plotW/(pts.length-1):0;
  if(pts.length===1){
   const yy=yOf(last.p);
   ctx.strokeStyle=lineCol;ctx.setLineDash([4,4]);
   ctx.beginPath();ctx.moveTo(padL,yy);ctx.lineTo(w-padR,yy);ctx.stroke();
   ctx.setLineDash([]);
  }else{
-  const step=plotW/(pts.length-1);
-  // 面积填充
   ctx.beginPath();
   pts.forEach((pt,i)=>{
    const xx=padL+i*step, yy=yOf(pt.p);
@@ -227,7 +407,6 @@ function drawLiveChart(){
   ctx.closePath();
   ctx.fillStyle=grad;ctx.fill();
 
-  // 价格折线
   ctx.beginPath();
   pts.forEach((pt,i)=>{
    const xx=padL+i*step, yy=yOf(pt.p);
@@ -236,7 +415,7 @@ function drawLiveChart(){
   ctx.strokeStyle=lineCol;ctx.lineWidth=2;ctx.lineJoin='round';ctx.stroke();
  }
 
- // 最新价水平虚线与高亮标签
+ // 最新价水平虚线与标签
  const lastX=pts.length===1?padL+plotW*0.5:padL+plotW;
  const lastY=yOf(last.p);
  ctx.strokeStyle=isUp?'rgba(0,192,135,0.45)':'rgba(240,91,104,0.45)';
@@ -244,14 +423,12 @@ function drawLiveChart(){
  ctx.beginPath();ctx.moveTo(padL,lastY);ctx.lineTo(w-padR,lastY);ctx.stroke();
  ctx.setLineDash([]);
 
- // 最新价光点
  ctx.fillStyle=isUp?'rgba(0,192,135,0.25)':'rgba(240,91,104,0.25)';
  ctx.beginPath();ctx.arc(lastX,lastY,7,0,Math.PI*2);ctx.fill();
  ctx.fillStyle=lineCol;
  ctx.beginPath();ctx.arc(lastX,lastY,3.2,0,Math.PI*2);ctx.fill();
 
- // 右侧最新价徽标
- const tagW=padR-4, tagH=16, tagY=Math.max(2,Math.min(h-tagH-2,lastY-tagH/2));
+ const tagW=padR-4, tagH=16, tagY=Math.max(2,Math.min(h-padB-tagH,lastY-tagH/2));
  ctx.fillStyle=lineCol;
  ctx.beginPath();ctx.roundRect(w-padR+2,tagY,tagW,tagH,4);ctx.fill();
  ctx.fillStyle='#04100b';ctx.font='bold 10px ui-monospace,SFMono-Regular,monospace';
@@ -259,78 +436,128 @@ function drawLiveChart(){
 
  // 底部时间轴
  ctx.fillStyle='#6f8579';ctx.font='10px system-ui,sans-serif';
- const fmtT=ts=>new Date(ts).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});
- ctx.textAlign='left';ctx.fillText(fmtT(first.t),padL,h-6);
- ctx.textAlign='right';ctx.fillText(fmtT(last.t),w-padR,h-6);
+ ctx.textAlign='left';ctx.fillText(fmtTime(first.t,false),padL,h-6);
+ ctx.textAlign='right';ctx.fillText(fmtTime(last.t,false),w-padR,h-6);
+
+ // 十字准星
+ if(view.hoverIdx>=start&&view.hoverIdx<end){
+  const localI=view.hoverIdx-start;
+  const sx=pts.length===1?padL+plotW*0.5:padL+localI*step;
+  const sy=yOf(pts[localI].p);
+  drawCrosshair(ctx,w,h,padL,padR,padT,plotH,lo,hi,sx,sy,pts[localI].p,fmtTime(pts[localI].t,false));
+ }
 
  const amp=rawLo>0?((rawHi-rawLo)/rawLo*100).toFixed(2)+'%':'0.00%';
- $('chartMeta').textContent=`高 ${fmt(rawHi)} · 低 ${fmt(rawLo)} · 振幅 ${amp} (${pts.length}点)`;
+ $('chartMeta').textContent=`显示 ${pts.length}/${total}点 · 高 ${fmt(rawHi)} · 低 ${fmt(rawLo)} · 振幅 ${amp}`;
 }
 
-// 绘制 K 线盘图（含 EMA20/EMA50 与最新价线）
+// 绘制详细 K 线盘图（主图蜡烛 + EMA20/50/200 + 副图成交量 + 十字准星）
 function drawKlineChart(cs){
  const {ctx,w,h}=prepCanvas();
  if(!cs||!cs.length){
   ctx.fillStyle='#84978c';ctx.font='12px system-ui,sans-serif';ctx.textAlign='center';
-  ctx.fillText('点击上方“分析行情”加载完整周期 K 线盘图',w/2,h/2);
+  ctx.fillText('点击上方“分析行情”加载详细 K 线盘图',w/2,h/2);
   $('chartMeta').textContent='尚未加载 K 线';
   return;
  }
  const closes=cs.map(x=>x.c);
- const e20All=ema(closes,20), e50All=ema(closes,50);
- const count=70;
- const data=cs.slice(-count), e20=e20All.slice(-count), e50=e50All.slice(-count);
+ const e20All=ema(closes,20), e50All=ema(closes,50), e200All=ema(closes,200);
+ const {start,end,total}=getVisibleSlice();
+ const data=cs.slice(start,end), e20=e20All.slice(start,end), e50=e50All.slice(start,end), e200=e200All.slice(start,end);
+
  const allVals=[...data.map(x=>x.l),...data.map(x=>x.h),...e20,...e50];
  let lo=Math.min(...allVals), hi=Math.max(...allVals);
  const pad=(hi-lo)*0.08||1; lo-=pad; hi+=pad;
- const padL=8, padR=66, padT=14, padB=18;
- const plotW=w-padL-padR, plotH=h-padT-padB;
- const y=v=>padT+(1-(v-lo)/(hi-lo))*plotH;
+
+ const padL=8, padR=68, padT=14, padB=20;
+ const mainH=Math.round((h-padT-padB)*0.76);
+ const volTop=padT+mainH+6;
+ const volH=h-padB-volTop;
+ const plotW=w-padL-padR;
+ const y=v=>padT+(1-(v-lo)/(hi-lo))*mainH;
  const step=plotW/data.length;
 
- // 网格与右侧刻度
+ // 主图网格与右侧价格刻度
  ctx.font='10px ui-monospace,SFMono-Regular,monospace';ctx.textAlign='left';
- for(let i=0;i<=3;i++){
-  const ratio=i/3, yy=padT+ratio*plotH, val=hi-ratio*(hi-lo);
+ for(let i=0;i<=4;i++){
+  const ratio=i/4, yy=padT+ratio*mainH, val=hi-ratio*(hi-lo);
   ctx.strokeStyle='#15241d';ctx.lineWidth=1;
   ctx.beginPath();ctx.moveTo(padL,yy);ctx.lineTo(w-padR,yy);ctx.stroke();
   ctx.fillStyle='#6f8579';ctx.fillText(fmt(val),w-padR+6,yy+3);
  }
 
- // K 线蜡烛
+ // 副图分隔线
+ ctx.strokeStyle='#1b2e24';ctx.lineWidth=1;
+ ctx.beginPath();ctx.moveTo(padL,volTop-3);ctx.lineTo(w-padR,volTop-3);ctx.stroke();
+
+ // 绘制蜡烛与成交量柱
+ const maxVol=Math.max(...data.map(x=>x.v),1);
+ const bodyW=Math.max(1.5,Math.min(18,step*0.64));
  data.forEach((d,i)=>{
   const x=padL+i*step+step/2, up=d.c>=d.o;
-  ctx.strokeStyle=up?'#00c087':'#f05b68';ctx.fillStyle=ctx.strokeStyle;
+  const col=up?'#00c087':'#f05b68';
+  ctx.strokeStyle=col;ctx.fillStyle=col;
   ctx.lineWidth=1;
+  // 影线
   ctx.beginPath();ctx.moveTo(x,y(d.h));ctx.lineTo(x,y(d.l));ctx.stroke();
+  // 实体
   const top=y(Math.max(d.o,d.c)), bot=y(Math.min(d.o,d.c));
-  ctx.fillRect(x-step*0.28,top,Math.max(1.5,step*0.56),Math.max(1.2,bot-top));
+  ctx.fillRect(x-bodyW/2,top,bodyW,Math.max(1.2,bot-top));
+  // 成交量柱
+  const vh=Math.max(1,(d.v/maxVol)*volH);
+  ctx.fillStyle=up?'rgba(0,192,135,0.45)':'rgba(240,91,104,0.45)';
+  ctx.fillRect(x-bodyW/2,volTop+volH-vh,bodyW,vh);
  });
 
- // EMA20 & EMA50 均线
+ // EMA20 / EMA50 / EMA200 均线
  const drawLine=(arr,col)=>{
   ctx.beginPath();
   arr.forEach((v,i)=>{const x=padL+i*step+step/2,yy=y(v);if(i===0)ctx.moveTo(x,yy);else ctx.lineTo(x,yy);});
-  ctx.strokeStyle=col;ctx.lineWidth=1.3;ctx.stroke();
+  ctx.strokeStyle=col;ctx.lineWidth=1.25;ctx.stroke();
  };
- drawLine(e20,'#d6b45d');
+ drawLine(e200,'#a882ff');
  drawLine(e50,'#55b8a0');
+ drawLine(e20,'#d6b45d');
+
+ // 可见区间最高/最低价直接标注在K线上方/下方
+ let hiIdx=0, loIdx=0;
+ data.forEach((d,i)=>{if(d.h>data[hiIdx].h)hiIdx=i;if(d.l<data[loIdx].l)loIdx=i;});
+ ctx.font='10px ui-monospace,SFMono-Regular,monospace';ctx.fillStyle='#cbd8d0';
+ const hiX=padL+hiIdx*step+step/2, hiY=y(data[hiIdx].h);
+ ctx.textAlign=hiIdx>data.length*0.7?'right':'left';
+ ctx.fillText('←'+fmt(data[hiIdx].h),hiX,Math.max(padT+9,hiY-2));
+ const loX=padL+loIdx*step+step/2, loY=y(data[loIdx].l);
+ ctx.textAlign=loIdx>data.length*0.7?'right':'left';
+ ctx.fillText('←'+fmt(data[loIdx].l),loX,Math.min(padT+mainH-2,loY+10));
 
  // 最新收盘价线与右侧标牌
  const last=data.at(-1), lastY=y(last.c), isUp=last.c>=last.o, lastCol=isUp?'#00c087':'#f05b68';
  ctx.strokeStyle='rgba(232,242,236,0.35)';ctx.setLineDash([3,3]);ctx.lineWidth=1;
  ctx.beginPath();ctx.moveTo(padL,lastY);ctx.lineTo(w-padR,lastY);ctx.stroke();ctx.setLineDash([]);
- const tagW=padR-4, tagH=16, tagY=Math.max(2,Math.min(h-tagH-2,lastY-tagH/2));
+ const tagW=padR-4, tagH=16, tagY=Math.max(2,Math.min(padT+mainH-tagH,lastY-tagH/2));
  ctx.fillStyle=lastCol;ctx.beginPath();ctx.roundRect(w-padR+2,tagY,tagW,tagH,4);ctx.fill();
- ctx.fillStyle='#04100b';ctx.font='bold 10px ui-monospace,SFMono-Regular,monospace';
+ ctx.fillStyle='#04100b';ctx.font='bold 10px ui-monospace,SFMono-Regular,monospace';ctx.textAlign='left';
  ctx.fillText(fmt(last.c),w-padR+5,tagY+11.5);
 
- // 图例与区间信息
- ctx.font='10px system-ui,sans-serif';
- ctx.fillStyle='#d6b45d';ctx.fillText('● EMA20',padL+2,h-5);
- ctx.fillStyle='#55b8a0';ctx.fillText('● EMA50',padL+56,h-5);
+ // 底部时间刻度（左、中、右）
+ ctx.fillStyle='#6f8579';ctx.font='10px system-ui,sans-serif';
+ ctx.textAlign='left';ctx.fillText(fmtTime(data[0].t,true),padL,h-5);
+ if(data.length>10){
+  const mid=data[Math.floor(data.length/2)];
+  ctx.textAlign='center';ctx.fillText(fmtTime(mid.t,true),padL+plotW/2,h-5);
+ }
+ ctx.textAlign='right';ctx.fillText(fmtTime(last.t,true),w-padR,h-5);
+
+ // 十字准星（点击/拖动查看）
+ if(view.hoverIdx>=start&&view.hoverIdx<end){
+  const localI=view.hoverIdx-start;
+  const sx=padL+localI*step+step/2;
+  const sy=y(data[localI].c);
+  drawCrosshair(ctx,w,h,padL,padR,padT,mainH,lo,hi,sx,sy,data[localI].c,fmtTime(data[localI].t,true));
+ }
+
  const kHi=Math.max(...data.map(x=>x.h)), kLo=Math.min(...data.map(x=>x.l));
- $('chartMeta').textContent=`70根高 ${fmt(kHi)} · 低 ${fmt(kLo)}`;
+ $('chartMeta').textContent=`显示 ${data.length}/${total}根 · 高 ${fmt(kHi)} · 低 ${fmt(kLo)}`;
 }
 
 function renderActiveChart(){
@@ -338,6 +565,112 @@ function renderActiveChart(){
  else drawLiveChart();
 }
 window.addEventListener('resize',renderActiveChart);
+
+// 图表交互：点击查看精确价格、拖动平移历史、滚轮/双指缩放
+(function bindChartEvents(){
+ const c=$('chart');
+ const padL=8, padR=68;
+
+ function selectAtClientX(clientX, clientY){
+  const rect=c.getBoundingClientRect();
+  const x=clientX-rect.left;
+  const y=clientY-rect.top;
+  const plotW=Math.max(10,rect.width-padL-padR);
+  const ratio=Math.max(0,Math.min(1,(x-padL)/plotW));
+  const {start,end}=getVisibleSlice();
+  const count=end-start;
+  if(count<=0)return;
+  const localIdx=chartMode==='kline'
+   ? Math.min(count-1,Math.floor(ratio*count))
+   : Math.round(ratio*(count-1));
+  view.hoverIdx=start+localIdx;
+  view.crossY=y;
+  updateInfoBar();
+  renderActiveChart();
+ }
+
+ // 鼠标事件
+ c.addEventListener('mousedown',e=>{
+  view.dragging=true;
+  view.dragStartX=e.clientX;
+  view.dragStartOffset=chartMode==='kline'?view.kOffset:view.lOffset;
+  selectAtClientX(e.clientX,e.clientY);
+ });
+ window.addEventListener('mousemove',e=>{
+  if(!view.dragging){
+   const rect=c.getBoundingClientRect();
+   if(e.clientX>=rect.left&&e.clientX<=rect.right&&e.clientY>=rect.top&&e.clientY<=rect.bottom){
+    selectAtClientX(e.clientX,e.clientY);
+   }
+   return;
+  }
+  const rect=c.getBoundingClientRect();
+  const plotW=Math.max(10,rect.width-padL-padR);
+  const dx=e.clientX-view.dragStartX;
+  const vis=chartMode==='kline'?view.kVis:view.lVis;
+  const shift=Math.round((dx/plotW)*vis);
+  if(chartMode==='kline') view.kOffset=view.dragStartOffset+shift;
+  else view.lOffset=view.dragStartOffset+shift;
+  clampView();
+  selectAtClientX(e.clientX,e.clientY);
+ });
+ window.addEventListener('mouseup',()=>{view.dragging=false;});
+ c.addEventListener('mouseleave',()=>{
+  if(!view.dragging){view.hoverIdx=-1;view.crossY=null;updateInfoBar();renderActiveChart();}
+ });
+
+ // 鼠标滚轮缩放
+ c.addEventListener('wheel',e=>{
+  e.preventDefault();
+  zoomBy(e.deltaY<0?0.85:1.18);
+ },{passive:false});
+
+ // 触摸事件（单指点击查看价格 / 拖动平移，双指捏合放大缩小）
+ c.addEventListener('touchstart',e=>{
+  if(e.touches.length===2){
+   view.dragging=false;
+   const dx=e.touches[0].clientX-e.touches[1].clientX;
+   const dy=e.touches[0].clientY-e.touches[1].clientY;
+   view.pinchDist=Math.hypot(dx,dy);
+   view.pinchStartVis=chartMode==='kline'?view.kVis:view.lVis;
+  }else if(e.touches.length===1){
+   view.dragging=true;
+   view.dragStartX=e.touches[0].clientX;
+   view.dragStartOffset=chartMode==='kline'?view.kOffset:view.lOffset;
+   selectAtClientX(e.touches[0].clientX,e.touches[0].clientY);
+  }
+ },{passive:true});
+
+ c.addEventListener('touchmove',e=>{
+  if(e.touches.length===2&&view.pinchDist>0){
+   e.preventDefault();
+   const dx=e.touches[0].clientX-e.touches[1].clientX;
+   const dy=e.touches[0].clientY-e.touches[1].clientY;
+   const dist=Math.hypot(dx,dy);
+   if(dist>10){
+    const scale=view.pinchDist/dist;
+    const nextVis=Math.round(view.pinchStartVis*scale);
+    if(chartMode==='kline') view.kVis=nextVis;
+    else view.lVis=nextVis;
+    clampView();updateInfoBar();renderActiveChart();
+   }
+  }else if(e.touches.length===1&&view.dragging){
+   const rect=c.getBoundingClientRect();
+   const plotW=Math.max(10,rect.width-padL-padR);
+   const dx=e.touches[0].clientX-view.dragStartX;
+   const vis=chartMode==='kline'?view.kVis:view.lVis;
+   const shift=Math.round((dx/plotW)*vis);
+   if(Math.abs(dx)>6){
+    if(chartMode==='kline') view.kOffset=view.dragStartOffset+shift;
+    else view.lOffset=view.dragStartOffset+shift;
+    clampView();
+   }
+   selectAtClientX(e.touches[0].clientX,e.touches[0].clientY);
+  }
+ },{passive:false});
+
+ c.addEventListener('touchend',()=>{view.dragging=false;view.pinchDist=0;});
+})();
 
 async function loadData(){
  const ex=$('exchange').value, raw=$('symbol').value, tf=$('interval').value;
@@ -398,6 +731,8 @@ async function loadData(){
   }
   candles=candleRows(rows,sourceLabel);
   if(candles.length<200) throw Error('只获取到 '+candles.length+' 根K线；当前策略使用 EMA200，至少需要200根K线');
+  view.kOffset=0;
+  view.hoverIdx=-1;
   runAnalysis();
   setChartMode('kline');
   $('status').textContent='行情获取成功 · '+candles.length+' 根K线 · '+sourceLabel;
@@ -428,6 +763,7 @@ function runAnalysis(){
  let cap=+$('capital').value||10,budget=cap*.01;
  $('entry').textContent=dir?fmt(entry):'观望，不建议入场';$('stop').textContent=dir?fmt(stop):'--';$('targets').textContent=dir?fmt(t1)+' / '+fmt(t2):'--';$('rr').textContent=dir?'2.0 / 3.0':'--';$('riskBudget').textContent=budget.toFixed(2)+' USDT（1%）';
  lastAnalysis={price,dir,stop,atr:av,longScore:L,shortScore:S,rsi:rv,macd:m.hist,ema20:e20,ema50:e50,ema200:e200,volume:vNow>vAvg*1.2?'放量':vNow<vAvg*.8?'缩量':'正常',support:supports[0]?.v??null,resistance:resists[0]?.v??null,exchange:$('exchange').value,symbol:$('symbol').value,interval:$('interval').value,candles:cs.length};
+ updateInfoBar();
  renderActiveChart();
 }
 
@@ -443,6 +779,7 @@ async function fetchLiveTicker(){
   activePairKey=pairKey;
   liveTicks=[];
   candles=[];
+  view.kOffset=0;view.lOffset=0;view.hoverIdx=-1;
   setChartMode('live');
  }
  tickerBusy=true;
@@ -474,13 +811,17 @@ async function fetchLiveTicker(){
 
   // 记录实时盘图点位并同步更新最后一根 K 线
   liveTicks.push({t:Date.now(),p:price});
-  if(liveTicks.length>180)liveTicks.shift();
+  if(liveTicks.length>240){
+   liveTicks.shift();
+   if(view.hoverIdx>0)view.hoverIdx--;
+  }
   if(candles.length){
    const lastC=candles[candles.length-1];
    lastC.c=price;
    if(price>lastC.h)lastC.h=price;
    if(price<lastC.l)lastC.l=price;
   }
+  updateInfoBar();
   renderActiveChart();
  }catch(e){
   $('updated').textContent='实时行情暂不可用';
