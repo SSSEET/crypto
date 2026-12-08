@@ -18,6 +18,8 @@ nav button.active,.btn.primary{background:#063d2d;border-color:#087b58;color:#35
 .price{font-size:clamp(38px,10vw,54px);font-weight:850;letter-spacing:-1.6px;line-height:1.12;font-variant-numeric:tabular-nums}
 input,select{background:#080e0b;border:1px solid #294136;border-radius:9px;color:var(--txt);padding:11px;width:100%;min-width:0}
 input:focus,select:focus{outline:1px solid var(--green);border-color:var(--green)}label{display:block;color:var(--muted);font-size:12px;margin:0 0 6px}
+textarea{background:#080e0b;border:1px solid #294136;border-radius:9px;color:var(--txt);padding:11px;width:100%;font:inherit;font-size:14px;resize:vertical;min-height:74px}
+textarea:focus{outline:1px solid var(--green);border-color:var(--green)}
 .controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}.controls .wide{grid-column:1/-1}
 .metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}.metric{background:#080f0c;border:1px solid #1b2d24;border-radius:10px;padding:11px}.metric b{display:block;font-size:17px;margin-top:4px}
 .pill{font-size:11px;padding:5px 8px;border-radius:30px;background:#14271e;color:#a9c8b7;border:1px solid #254a38}
@@ -44,6 +46,14 @@ canvas{width:100%;height:300px;display:block;background:#080f0c;border:1px solid
 .chart-meta{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
 .ohlc-bar{margin-top:8px;padding:7px 10px;background:#070d0a;border:1px solid #1a2d23;border-radius:8px;font-size:11px;line-height:1.55;font-variant-numeric:tabular-nums;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
 .ohlc-bar span b{font-weight:750}
+
+/* AI 分析模式 */
+.ai-modes{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+.ai-mode{border:1px solid var(--line);background:#101914;color:#cbd8d0;border-radius:20px;padding:7px 12px;font-size:12px;font-weight:680;white-space:nowrap;cursor:pointer;line-height:1.3}
+.ai-mode:active{background:#12271e}
+.ai-mode.active{background:#063d2d;border-color:#087b58;color:#35e0a8}
+.ai-output-card{background:#070d0a;border:1px solid #1a2d23;border-radius:10px;padding:12px;min-height:60px}
+.ai-badge{font-size:11px;padding:4px 8px;border-radius:20px;background:#14271e;border:1px solid #254a38;color:#9ecdb8}
 @media(min-width:600px){.metrics{grid-template-columns:repeat(4,1fr)}canvas{height:340px}}
 
 </style></head>
@@ -119,13 +129,104 @@ canvas{width:100%;height:300px;display:block;background:#080f0c;border:1px solid
 <div class="card"><b>历史策略回测</b><p class="muted tiny">使用当前交易所、交易对及周期已获取的K线。示例策略：EMA20/EMA50 交叉，下一根K线执行，计入双边手续费估算；不代表实盘成交。</p><div class="controls"><div><label>单边手续费估算 (%)</label><input id="feePct" type="number" value="0.06" min="0" step="0.01"></div><div><label>回测方向</label><select id="btDirection"><option value="both">多空双向</option><option value="long">仅做多</option><option value="short">仅做空</option></select></div></div><button class="btn primary" id="runBacktest" style="width:100%;margin-top:12px">运行历史回测</button><div class="metrics" style="margin-top:12px"><div class="metric"><span class="muted tiny">交易次数</span><b id="btTrades">--</b></div><div class="metric"><span class="muted tiny">胜率</span><b id="btWin">--</b></div><div class="metric"><span class="muted tiny">累计收益</span><b id="btReturn">--</b></div><div class="metric"><span class="muted tiny">最大回撤</span><b id="btDD">--</b></div></div><table style="margin-top:10px"><tr><td>盈利因子</td><td id="btPF">--</td></tr><tr><td>平均单笔收益</td><td id="btAvg">--</td></tr><tr><td>回测样本</td><td id="btSample">--</td></tr></table><div id="btNote" class="muted tiny" style="margin-top:8px">回测结果仅是历史模拟，未计入资金费率、滑点、强平机制及交易所最小下单限制。</div></div>
 </section>
 <section id="ai" class="hidden">
-<div class="card"><b>AI API 设置</b><p class="muted tiny">支持 OpenAI-compatible Chat Completions 接口。密钥仅保存在当前页面内存中，刷新页面后需要重新填写。</p><div style="margin-top:10px"><label>API Base URL</label><input id="aiEndpoint" value="https://api.openai.com/v1/chat/completions" autocomplete="off"></div><div style="margin-top:10px"><label>模型名称</label><input id="aiModel" placeholder="填写服务商提供的模型名称"></div><div style="margin-top:10px"><label>API Key</label><input id="aiKey" type="password" placeholder="粘贴你的 API Key" autocomplete="off"></div><div class="notice" style="margin-top:10px">安全提醒：在 GitHub Pages 等纯前端网页中输入密钥，密钥会被浏览器用于直接请求服务商，具备访问网页的人可能通过开发者工具或恶意脚本窃取。不要使用有高额度或重要权限的密钥；建议使用单独、限额的密钥或自建后端代理。部分服务商会因 CORS 跨域策略阻止浏览器直接调用。</div><button class="btn" id="clearAi" style="width:100%;margin-top:10px">清空 API 密钥</button></div>
-<div class="card"><div class="row"><b>AI 行情解读</b><button class="btn primary" id="askAi">分析当前行情</button></div><p class="muted tiny">先成功获取行情，再调用 AI。AI 只解释本地计算结果，不负责生成或执行订单。</p><div id="aiStatus" class="muted tiny" style="margin:10px 0">等待调用</div><div id="aiOutput" style="white-space:pre-wrap;line-height:1.65;font-size:14px">这里将显示 AI 对趋势、风险、入场条件和观望条件的分析。</div></div>
+<div class="card">
+ <b>AI 接口设置</b>
+ <p class="muted tiny">支持任意 OpenAI-compatible Chat Completions 接口。密钥仅保存在当前页面内存中，刷新页面后需要重新填写。</p>
+
+ <div style="margin-top:10px">
+  <label>AI 服务商</label>
+  <select id="aiProvider">
+   <option value="openai">OpenAI</option>
+   <option value="deepseek">DeepSeek</option>
+   <option value="siliconflow">硅基流动 SiliconFlow</option>
+   <option value="dashscope">阿里云百炼 / 通义千问</option>
+   <option value="moonshot">月之暗面 Kimi</option>
+   <option value="zhipu">智谱 GLM</option>
+   <option value="openrouter">OpenRouter</option>
+   <option value="groq">Groq</option>
+   <option value="together">Together AI</option>
+   <option value="ollama">本地 Ollama</option>
+   <option value="custom">自定义</option>
+  </select>
+ </div>
+
+ <div style="margin-top:10px">
+  <label>API Base URL</label>
+  <input id="aiEndpoint" value="https://api.openai.com/v1/chat/completions" autocomplete="off">
+ </div>
+
+ <div style="margin-top:10px">
+  <label>模型名称</label>
+  <input id="aiModel" list="aiModelList" placeholder="填写服务商提供的模型名称" autocomplete="off">
+  <datalist id="aiModelList"></datalist>
+ </div>
+
+ <div style="margin-top:10px">
+  <label>API Key</label>
+  <input id="aiKey" type="password" placeholder="粘贴你的 API Key" autocomplete="off">
+ </div>
+
+ <div class="tiny muted" id="aiProviderNote" style="margin-top:8px;line-height:1.5"></div>
+
+ <div class="notice" style="margin-top:10px">安全提醒：在 GitHub Pages 等纯前端网页中输入密钥，密钥会被浏览器用于直接请求服务商，具备访问网页的人可能通过开发者工具或恶意脚本窃取。不要使用有高额度或重要权限的密钥；建议使用单独、限额的密钥或自建后端代理。部分服务商会因 CORS 跨域策略阻止浏览器直接调用。</div>
+
+ <div style="display:flex;gap:8px;margin-top:10px">
+  <button class="btn" id="testAi" style="flex:1">测试连接</button>
+  <button class="btn" id="clearAi" style="flex:1">清空密钥</button>
+ </div>
+</div>
+
+<div class="card">
+ <div class="row"><b>AI 行情解读</b><span class="ai-badge" id="aiProviderBadge">OpenAI · gpt-4o-mini</span></div>
+ <p class="muted tiny">先成功获取行情，再调用 AI。AI 只解释本地计算结果，不负责生成或执行订单。</p>
+
+ <div style="margin-top:12px"><label>分析模式（可反复切换，对同一份行情做不同视角解读）</label></div>
+ <div class="ai-modes" id="aiModes">
+  <button class="ai-mode active" data-mode="full">综合分析</button>
+  <button class="ai-mode" data-mode="trend">趋势研判</button>
+  <button class="ai-mode" data-mode="plan">交易计划</button>
+  <button class="ai-mode" data-mode="risk">风险评估</button>
+  <button class="ai-mode" data-mode="debate">多空辩论</button>
+  <button class="ai-mode" data-mode="volume">量能结构</button>
+  <button class="ai-mode" data-mode="brief">一句话速览</button>
+  <button class="ai-mode" data-mode="custom">自定义提问</button>
+ </div>
+
+ <div id="customQWrap" class="hidden" style="margin-top:10px">
+  <label>自定义问题</label>
+  <textarea id="customQ" rows="3" placeholder="例如：如果价格回踩 EMA20 但 RSI 仍在 60 上方，这个入场条件是否成立？"></textarea>
+ </div>
+
+ <div style="margin-top:10px"><label>风险偏好</label><select id="aiStyle">
+  <option value="conservative">保守型（优先本金保护）</option>
+  <option value="balance" selected>平衡型（默认单笔风险 1%）</option>
+  <option value="aggressive">激进型（接受更高波动）</option>
+ </select></div>
+
+ <div class="row" style="margin-top:12px"><span id="aiStatus" class="muted tiny">等待调用</span><span class="ai-badge" id="aiModeBadge">综合分析</span></div>
+ <div id="aiOutput" class="ai-output-card" style="margin-top:8px;white-space:pre-wrap;line-height:1.65;font-size:14px">这里将显示 AI 对趋势、风险、入场条件和观望条件的分析。</div>
+
+ <div style="display:flex;gap:8px;margin-top:10px">
+  <button class="btn primary" id="askAi" style="flex:2">分析当前行情</button>
+  <button class="btn" id="copyAi" style="flex:1">复制结果</button>
+ </div>
+</div>
 </section>
 <section id="method" class="hidden">
 <div class="card"><b>当前策略规则</b><table>
 <tr><td>趋势过滤</td><td>EMA20 与 EMA50 相对位置</td></tr><tr><td>趋势确认</td><td>价格相对 EMA200</td></tr><tr><td>动能</td><td>RSI(14) 与 MACD 柱体方向</td></tr><tr><td>波动止损</td><td>ATR(14) × 1.5</td></tr><tr><td>目标价</td><td>风险距离 × 2 / × 3</td></tr><tr><td>信号阈值</td><td>综合评分差至少 2 分</td></tr><tr><td>风险模型</td><td>平衡型默认单笔风险 1%，可手动调整</td></tr><tr><td>多周期过滤</td><td>1h / 4h / 1d 趋势方向对照</td></tr><tr><td>回测</td><td>EMA20/EMA50 交叉示例策略</td></tr></table></div>
 <div class="card"><b>评分逻辑</b><p class="muted tiny">EMA20&gt;EMA50、价格高于EMA200、RSI处于偏强区、MACD柱体为正、成交量高于近20根均量，分别贡献多头分数；反向条件贡献空头分数。得分接近时输出观望。</p></div>
+<div class="card"><b>AI 分析模式说明</b><table>
+<tr><td>综合分析</td><td>趋势 / 多周期 / 入场 / 失效 / 风险 / 观望</td></tr>
+<tr><td>趋势研判</td><td>只谈趋势阶段与反转信号，不给入场价</td></tr>
+<tr><td>交易计划</td><td>条件化触发、止损、止盈、放弃场景</td></tr>
+<tr><td>风险评估</td><td>只列风险，不做多空结论</td></tr>
+<tr><td>多空辩论</td><td>对立视角论据 + 中立裁决</td></tr>
+<tr><td>量能结构</td><td>量价配合、背离、支撑压力有效性</td></tr>
+<tr><td>一句话速览</td><td>120 字内的极简结论</td></tr>
+<tr><td>自定义提问</td><td>围绕你自己的问题作答</td></tr>
+</table></div>
+<div class="card"><b>AI 接口支持</b><p class="muted tiny">已内置 OpenAI、DeepSeek、硅基流动、阿里云百炼、月之暗面、智谱 GLM、OpenRouter、Groq、Together AI、本地 Ollama 等预设，切换后会自动填充端点与常用模型。也可选择“自定义”填写任意兼容 OpenAI Chat Completions 的端点。每个服务商的 Key 仅保存在当前页面内存中，切换服务商时会自动回填该服务商上次填写的 Key，刷新页面即全部丢失。</p></div>
 <div class="card"><b>数据与隐私</b><p class="muted tiny">Bitget 优先使用公开 V3 USDT 永续合约 K 线接口，失败时自动回退 V2，不需要 API Key。此版本不读取账户、不保存密钥、不执行交易。行情接口可能因网络、地区限制或浏览器跨域策略无法访问。</p></div>
 </section>
 <div class="foot">CryptoPilot AI 2.0 · Analysis Only · 不构成投资建议</div>
@@ -858,8 +959,270 @@ async function fetchTimeframe(ex, compact, tf){
 $('fillRisk').onclick=()=>{if(!lastAnalysis||!lastAnalysis.dir||!lastAnalysis.stop){alert('当前没有明确的多空信号，暂不自动填入仓位计算器。');return;}const cap=+$('capital').value||10;$('rCapital').value=cap;$('rEntry').value=lastAnalysis.price;$('rStop').value=lastAnalysis.stop;$('direction').value=lastAnalysis.dir;$('riskPct').value='1';document.querySelector('[data-tab="risk"]').click();};
 $('refreshMtf').onclick=async()=>{const ex=$('exchange').value;let compact;try{compact=normalizeUsdtSymbol($('symbol').value);}catch(e){$('mtfRows').innerHTML='<tr><td colspan="3">'+e.message+'</td></tr>';return;}const body=$('mtfRows');body.innerHTML='';for(const tf of ['1h','4h','6h','8h','1d']){let tr=document.createElement('tr');tr.innerHTML='<td>'+tf+'</td><td>读取中…</td><td>--</td>';body.appendChild(tr);try{let cs=await fetchTimeframe(ex,compact,tf);let cl=cs.map(x=>x.c);if(cs.length<200)throw Error('K线不足200根');let p=cl.at(-1),a=ema(cl,20).at(-1),b=ema(cl,50).at(-1),trend=p>a&&a>b?'偏多':p<a&&a<b?'偏空':'震荡/分歧';tr.children[1].textContent=trend;tr.children[2].textContent=fmt(p)+' / '+fmt(a);tr.children[1].className=trend==='偏多'?'good':trend==='偏空'?'bad':'yellow';}catch(e){tr.children[1].textContent='不可用';tr.children[2].textContent=e.message;}}};
 $('runBacktest').onclick=()=>{if(candles.length<205){$('btNote').textContent='请先在“行情分析”获取至少205根有效K线。';return;}const fee=(+$('feePct').value||0)/100,mode=$('btDirection').value,cl=candles.map(x=>x.c),f=ema(cl,20),sl=ema(cl,50);let pos=0,entry=0,rets=[];for(let i=51;i<cl.length-1;i++){let want=f[i]>sl[i]?1:f[i]<sl[i]?-1:0;if(mode==='long'&&want<0)want=0;if(mode==='short'&&want>0)want=0;const execution=candles[i+1].o;if(pos!==want){if(pos!==0){let r=pos*(execution-entry)/entry-2*fee;rets.push(r);}if(want!==0){pos=want;entry=execution;}else pos=0;}}if(pos!==0){let last=cl.length-1;rets.push(pos*(cl[last]-entry)/entry-2*fee);}let wins=rets.filter(x=>x>0),loss=rets.filter(x=>x<0),grossWin=wins.reduce((a,b)=>a+b,0),grossLoss=-loss.reduce((a,b)=>a+b,0),equity=1,peak=1,maxdd=0;for(let r of rets){equity*=1+r;peak=Math.max(peak,equity);maxdd=Math.max(maxdd,(peak-equity)/peak);}const total=(equity-1)*100;$('btTrades').textContent=rets.length;$('btWin').textContent=rets.length?(wins.length/rets.length*100).toFixed(1)+'%':'--';$('btReturn').textContent=total.toFixed(2)+'%';$('btReturn').className=total>=0?'good':'bad';$('btDD').textContent=(maxdd*100).toFixed(2)+'%';$('btPF').textContent=grossLoss? (grossWin/grossLoss).toFixed(2):grossWin?'∞':'--';$('btAvg').textContent=rets.length?(rets.reduce((a,b)=>a+b,0)/rets.length*100).toFixed(3)+'%':'--';$('btSample').textContent=candles.length+' 根K线 · EMA20/50交叉';$('btNote').textContent='历史模拟完成。手续费按每次开仓和平仓各计一次；未计滑点、资金费率、强平及最小下单限制。';};
-$('clearAi').onclick=()=>{$('aiKey').value='';$('aiStatus').textContent='已清空页面中的密钥。';};
-$('askAi').onclick=async()=>{if(!lastAnalysis){$('aiStatus').textContent='请先获取并分析行情。';return;}const endpoint=$('aiEndpoint').value.trim(),model=$('aiModel').value.trim(),key=$('aiKey').value.trim();if(!endpoint||!model||!key){$('aiStatus').textContent='请填写 API URL、模型名称和 API Key。';return;}let url;try{url=new URL(endpoint);}catch{$('aiStatus').textContent='API URL 格式不正确。';return;}if(url.protocol!=='https:'&&url.hostname!=='localhost'){$('aiStatus').textContent='为保护密钥，API 地址必须使用 HTTPS（localhost 除外）。';return;}$('askAi').disabled=true;$('aiStatus').textContent='正在请求 AI 服务…';$('aiOutput').textContent='';const payload={model,temperature:0.2,messages:[{role:'system',content:'你是谨慎的加密货币市场分析助手。只能根据提供的公开行情技术指标进行解释，不得声称确定预测，不得建议满仓或保证收益。必须明确区分事实、推断和不确定性。输出中文，包含：趋势判断、多周期需要确认的事项、潜在入场触发条件、失效条件、风险提示、是否观望。用户只允许分析，绝不下单。'},{role:'user',content:'请分析以下行情快照，并给出平衡型风险视角的解释。资金基准10 USDT，单笔风险默认1%，仅分析不下单。\n'+JSON.stringify(lastAnalysis)}]};try{const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify(payload)});const raw=await res.text();let data;try{data=JSON.parse(raw)}catch{throw Error('服务返回非JSON：'+raw.slice(0,200));}if(!res.ok)throw Error('HTTP '+res.status+'：'+(data.error?.message||data.message||raw.slice(0,200)));const answer=data.choices?.[0]?.message?.content;if(!answer)throw Error('响应中没有 choices[0].message.content，请确认接口兼容 OpenAI Chat Completions。');$('aiOutput').textContent=answer;$('aiStatus').textContent='AI 分析完成。请独立核对行情和风险。';}catch(e){$('aiStatus').textContent='AI 请求失败：'+e.message+'。也可能是服务商 CORS 限制。';}finally{$('askAi').disabled=false;}};
+
+/* ============================================================
+   AI 行情解读：多接口预设 + 多分析模式
+   ============================================================ */
+
+// ---- 服务商预设 ----
+const AI_PROVIDERS={
+ openai:{name:'OpenAI',endpoint:'https://api.openai.com/v1/chat/completions',
+  models:['gpt-4o-mini','gpt-4o','gpt-4.1-mini','gpt-4.1','o4-mini'],
+  keyHint:'sk-...',note:'官方接口。部分地区或浏览器可能因 CORS/网络限制无法直连；o 系列推理模型不支持 temperature。'},
+ deepseek:{name:'DeepSeek',endpoint:'https://api.deepseek.com/v1/chat/completions',
+  models:['deepseek-chat','deepseek-reasoner'],
+  keyHint:'sk-...',note:'deepseek-chat 响应快，适合快速分析；deepseek-reasoner 推理更强但更慢。'},
+ siliconflow:{name:'硅基流动 SiliconFlow',endpoint:'https://api.siliconflow.cn/v1/chat/completions',
+  models:['Qwen/Qwen2.5-72B-Instruct','deepseek-ai/DeepSeek-V3','deepseek-ai/DeepSeek-R1','Qwen/Qwen2.5-7B-Instruct'],
+  keyHint:'sk-...',note:'国内可直连，聚合多种开源模型。模型名需要带组织前缀。'},
+ dashscope:{name:'阿里云百炼 / 通义千问',endpoint:'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
+  models:['qwen-plus','qwen-max','qwen-turbo','qwen-long'],
+  keyHint:'sk-...',note:'使用阿里云百炼的 OpenAI 兼容模式端点，需要在控制台开通模型服务。'},
+ moonshot:{name:'月之暗面 Kimi',endpoint:'https://api.moonshot.cn/v1/chat/completions',
+  models:['moonshot-v1-8k','moonshot-v1-32k','moonshot-v1-128k','kimi-k2-0711-preview'],
+  keyHint:'sk-...',note:'长上下文，适合需要大量历史行情描述的场景。'},
+ zhipu:{name:'智谱 GLM',endpoint:'https://open.bigmodel.cn/api/paas/v4/chat/completions',
+  models:['glm-4-plus','glm-4-flash','glm-4-air','glm-4-long'],
+  keyHint:'...',note:'glm-4-flash 免费额度较多，适合高频试用；部分模型有并发限制。'},
+ openrouter:{name:'OpenRouter',endpoint:'https://openrouter.ai/api/v1/chat/completions',
+  models:['openai/gpt-4o-mini','anthropic/claude-3.5-sonnet','deepseek/deepseek-chat','google/gemini-2.0-flash-001'],
+  keyHint:'sk-or-...',note:'聚合多家模型，模型名需要带提供商前缀；部分模型需要账户余额。'},
+ groq:{name:'Groq',endpoint:'https://api.groq.com/openai/v1/chat/completions',
+  models:['llama-3.3-70b-versatile','llama-3.1-8b-instant','mixtral-8x7b-32768'],
+  keyHint:'gsk_...',note:'推理速度极快，适合频繁调用；免费额度有限。'},
+ together:{name:'Together AI',endpoint:'https://api.together.xyz/v1/chat/completions',
+  models:['meta-llama/Llama-3.3-70B-Instruct-Turbo','Qwen/Qwen2.5-72B-Instruct-Turbo','deepseek-ai/DeepSeek-V3'],
+  keyHint:'...',note:'聚合开源模型，模型名需与服务商控制台一致。'},
+ ollama:{name:'本地 Ollama',endpoint:'http://localhost:11434/v1/chat/completions',
+  models:['llama3.1','qwen2.5','deepseek-r1'],
+  keyHint:'ollama（本地通常无需密钥）',note:'需要在本地运行 ollama serve；API Key 可留空或填任意值；浏览器需允许访问 localhost。'},
+ custom:{name:'自定义',endpoint:'',models:[],keyHint:'粘贴你的 API Key',
+  note:'填写任意兼容 OpenAI Chat Completions 的端点，必须使用 HTTPS（localhost / 127.0.0.1 除外）。'}
+};
+
+// 每个服务商的 Key 仅保存在内存中，切换服务商自动回填
+const keyCache={};
+
+function currentProvider(){return AI_PROVIDERS[$('aiProvider').value]||AI_PROVIDERS.custom;}
+
+function updateProviderBadge(){
+ const p=currentProvider();
+ const m=$('aiModel').value.trim();
+ $('aiProviderBadge').textContent=p.name+(m?' · '+m:'');
+}
+
+function applyProvider(key){
+ const p=AI_PROVIDERS[key]||AI_PROVIDERS.custom;
+ $('aiEndpoint').value=p.endpoint||'';
+ $('aiModelList').innerHTML=(p.models||[]).map(m=>`<option value="${m}"></option>`).join('');
+ $('aiModel').value=(p.models&&p.models[0])||'';
+ $('aiModel').placeholder=(p.models&&p.models.length)?p.models[0]:'填写模型名称';
+ $('aiKey').placeholder=p.keyHint||'粘贴 API Key';
+ $('aiKey').value=keyCache[key]||'';
+ $('aiProviderNote').textContent=p.note||'';
+ updateProviderBadge();
+}
+
+$('aiProvider').addEventListener('change',()=>{
+ applyProvider($('aiProvider').value);
+ $('aiStatus').textContent='已切换服务商：'+currentProvider().name+'，请确认模型与 Key 后点击“分析当前行情”或“测试连接”。';
+});
+$('aiModel').addEventListener('input',updateProviderBadge);
+$('aiKey').addEventListener('input',()=>{keyCache[$('aiProvider').value]=$('aiKey').value;});
+
+// 判断模型是否为不支持 temperature 的推理模型
+function isReasoningModel(model){
+ return /(^|\/)o\d/i.test(model)||/^gpt-5/i.test(model);
+}
+
+// 校验接口地址（返回 null 表示通过，否则返回错误信息）
+function validateEndpoint(endpoint){
+ if(!endpoint) return '请填写 API Base URL。';
+ let url;
+ try{url=new URL(endpoint);}catch{return 'API URL 格式不正确。';}
+ if(url.protocol!=='https:'&&url.hostname!=='localhost'&&url.hostname!=='127.0.0.1'){
+  return '为保护密钥，API 地址必须使用 HTTPS（localhost / 127.0.0.1 除外）。';
+ }
+ return null;
+}
+
+// 从输入框收集接口参数
+function readAiConfig(){
+ return {
+  providerKey:$('aiProvider').value,
+  provider:currentProvider(),
+  endpoint:$('aiEndpoint').value.trim(),
+  model:$('aiModel').value.trim(),
+  key:$('aiKey').value.trim()
+ };
+}
+
+// ---- 测试连接 ----
+$('testAi').onclick=async()=>{
+ const cfg=readAiConfig();
+ if(!cfg.model){$('aiStatus').textContent='请填写模型名称。';return;}
+ const err=validateEndpoint(cfg.endpoint);
+ if(err){$('aiStatus').textContent=err;return;}
+ if(!cfg.key&&cfg.providerKey!=='ollama'){
+  $('aiStatus').textContent='请填写 API Key（本地 Ollama 可留空）。';return;
+ }
+ $('testAi').disabled=true;
+ $('aiStatus').textContent='正在测试连接（'+cfg.provider.name+' · '+cfg.model+'）…';
+ try{
+  const headers={'Content-Type':'application/json'};
+  if(cfg.key) headers['Authorization']='Bearer '+cfg.key;
+  const payload={model:cfg.model,messages:[{role:'user',content:'请只回复：OK'}]};
+  if(!isReasoningModel(cfg.model)){payload.temperature=0;payload.max_tokens=16;}
+  const res=await fetch(cfg.endpoint,{method:'POST',headers,body:JSON.stringify(payload)});
+  const raw=await res.text();
+  let data;try{data=JSON.parse(raw)}catch{throw Error('服务返回非JSON：'+raw.slice(0,160));}
+  if(!res.ok)throw Error('HTTP '+res.status+'：'+(data.error?.message||data.message||raw.slice(0,160)));
+  const answer=(data.choices?.[0]?.message?.content||'').trim();
+  $('aiStatus').textContent='连接成功。返回：'+(answer.slice(0,60)||'（空内容，可能模型不支持极短输出）');
+ }catch(e){
+  $('aiStatus').textContent='连接失败：'+e.message+'。可能是 Key 错误、余额不足、模型名错误或 CORS 限制。';
+ }finally{
+  $('testAi').disabled=false;
+ }
+};
+
+$('clearAi').onclick=()=>{
+ $('aiKey').value='';
+ keyCache[$('aiProvider').value]='';
+ $('aiStatus').textContent='已清空当前服务商的密钥。';
+};
+
+// ---- 分析模式 ----
+const AI_SYSTEM_BASE='你是谨慎的加密货币市场分析助手。只能根据用户提供的公开行情技术指标快照进行分析，不得声称能确定预测未来，不得建议满仓、加杠杆赌博或保证收益。必须明确区分「事实」「推断」和「不确定性」，所有结论都要说明其依赖的前提条件。用户已明确要求：只分析，不下单。输出中文，可使用少量 Markdown 小标题与列表。';
+
+const AI_MODES={
+ full:{name:'综合分析',temp:0.2,extra:'本次请从多角度给出结构化解读。',
+  task:'请按以下结构输出：\n1) 趋势判断（分别列出事实依据与推断）\n2) 多周期需要额外确认的事项\n3) 潜在入场触发条件（条件化描述，不是下单指令）\n4) 失效条件（什么情况下该结论作废）\n5) 主要风险提示\n6) 是否应当观望及理由'},
+ trend:{name:'趋势研判',temp:0.2,extra:'本次只聚焦趋势结构，不讨论具体入场价位。',
+  task:'请输出：\n1) 当前趋势处于什么阶段（启动/延续/衰竭/震荡）及依据\n2) EMA20/EMA50/EMA200 排列与价格位置分别说明了什么\n3) 趋势延续需要满足什么条件\n4) 出现哪些信号意味着趋势可能反转\n5) 趋势级别上的主要不确定性'},
+ plan:{name:'交易计划',temp:0.25,extra:'本次输出条件化交易计划草案，必须反复强调这是触发条件而非下单指令。',
+  task:'请输出：\n1) 若做多：触发条件、参考入场区间、止损依据（ATR）、止盈1/止盈2 与盈亏比\n2) 若做空：同上\n3) 两个方向各自最可能的失败原因\n4) 明确列出「应当放弃这笔交易」的场景\n5) 与当前 10 USDT 资金基准相关的执行限制提醒'},
+ risk:{name:'风险评估',temp:0.15,extra:'本次以风险排查为唯一目标，不要给出看涨或看跌结论。',
+  task:'请输出：\n1) 做多方向的主要风险点（逐条，附触发条件）\n2) 做空方向的主要风险点\n3) 当前波动率（ATR/价格）处于何种水平，对止损距离与仓位的影响\n4) 假突破、插针、流动性风险\n5) 建议的单笔风险预算与杠杆上限区间，并给出理由\n6) 还需要补充哪些数据才能更准确评估'},
+ debate:{name:'多空辩论',temp:0.35,extra:'本次采用对立视角辩论，最后给出中立裁决。',
+  task:'请输出：\n1) 多头立场：列 3 条最有说服力的论据（引用具体指标数值）\n2) 空头立场：列 3 条最有说服力的论据\n3) 双方各自最致命的弱点\n4) 中立裁决：当前证据更支持哪一方，置信度是高/中/低\n5) 接下来需要观察的验证点（可验证、可证伪）'},
+ volume:{name:'量能结构',temp:0.2,extra:'本次重点分析成交量与价格结构之间的关系。',
+  task:'请输出：\n1) 当前量价配合情况（放量/缩量/背离）及其含义\n2) 成交量趋势对当前价格趋势是支撑还是背离\n3) 关键支撑位与压力位的有效性评估\n4) 若出现放量突破或放量下跌，分别意味着什么\n5) 需要警惕的量能陷阱'},
+ brief:{name:'一句话速览',temp:0.3,extra:'本次输出必须极其简洁。',
+  task:'请用不超过 120 字输出：一句话结论 + 一句主要风险 + 一个需要观察的验证点。不要使用列表、不要分点、不要 Markdown 标题，直接一段话。'},
+ custom:{name:'自定义提问',temp:0.3,extra:'本次按用户自定义问题作答。',task:''}
+};
+
+const AI_STYLES={
+ conservative:'风险偏好=保守：优先本金保护，倾向观望与更严格的确认条件；讨论仓位时建议单笔风险不超过 0.5%。',
+ balance:'风险偏好=平衡：默认单笔风险 1%，只有在信号明确且盈亏比 ≥2 时才考虑入场。',
+ aggressive:'风险偏好=激进：可以讨论更早的入场触发与更大的目标位，但必须同时说明被放大的风险与明确的失效条件。'
+};
+
+let aiMode='full';
+
+// 模式切换
+document.querySelectorAll('#aiModes .ai-mode').forEach(b=>{
+ b.onclick=()=>{
+  document.querySelectorAll('#aiModes .ai-mode').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');
+  aiMode=b.dataset.mode;
+  const cfg=AI_MODES[aiMode]||AI_MODES.full;
+  $('aiModeBadge').textContent=cfg.name;
+  $('customQWrap').classList.toggle('hidden',aiMode!=='custom');
+  $('aiStatus').textContent='已切换到「'+cfg.name+'」模式，点击下方按钮开始分析。';
+  if(aiMode==='custom') setTimeout(()=>$('customQ').focus(),50);
+ };
+});
+
+// 复制分析结果
+$('copyAi').onclick=async()=>{
+ const txt=$('aiOutput').textContent.trim();
+ if(!txt||txt.startsWith('这里将显示')){$('aiStatus').textContent='还没有可复制的内容。';return;}
+ try{await navigator.clipboard.writeText(txt);$('aiStatus').textContent='已复制到剪贴板。';}
+ catch{$('aiStatus').textContent='复制失败，请手动选择文本复制。';}
+};
+
+// 构造行情快照（只发送本地已计算出的公开指标）
+function buildAiSnapshot(){
+ return {
+  ...lastAnalysis,
+  capitalUSDT:+$('capital').value||10,
+  riskPerTrade:'1%',
+  chartMode,
+  barsLoaded:candles.length,
+  signalLabel:lastAnalysis.dir==='long'?'偏多':lastAnalysis.dir==='short'?'偏空':'观望',
+  atrPercent:lastAnalysis.price>0?+((lastAnalysis.atr/lastAnalysis.price)*100).toFixed(3):null,
+  generatedAt:new Date().toISOString()
+ };
+}
+
+// ---- 分析当前行情 ----
+$('askAi').onclick=async()=>{
+ if(!lastAnalysis){$('aiStatus').textContent='请先获取并分析行情。';return;}
+ const cfg=readAiConfig();
+ if(!cfg.model){$('aiStatus').textContent='请填写模型名称。';return;}
+ const err=validateEndpoint(cfg.endpoint);
+ if(err){$('aiStatus').textContent=err;return;}
+ if(!cfg.key&&cfg.providerKey!=='ollama'){
+  $('aiStatus').textContent='请填写 API Key（本地 Ollama 可留空）。';return;
+ }
+
+ const modeCfg=AI_MODES[aiMode]||AI_MODES.full;
+ let userTask=modeCfg.task;
+ if(aiMode==='custom'){
+  const q=$('customQ').value.trim();
+  if(!q){$('aiStatus').textContent='请先在「自定义提问」中填写你的问题。';return;}
+  userTask='用户问题：'+q+'\n\n请围绕该问题作答，仍受前述系统约束；如果问题所需的数据不在快照中，请明确说明缺少哪些数据，不要编造。';
+ }
+
+ const style=AI_STYLES[$('aiStyle').value]||AI_STYLES.balance;
+ const snapshot=buildAiSnapshot();
+
+ const messages=[
+  {role:'system',content:AI_SYSTEM_BASE+modeCfg.extra},
+  {role:'user',content:
+    '分析模式：'+modeCfg.name+'\n'+
+    '资金基准：10 USDT 小额账户；'+style+'\n'+
+    '要求：只分析，不下单；结论必须区分事实/推断/不确定性；不给出保证性预测。\n\n'+
+    '行情快照（JSON，由本地指标计算生成）：\n'+JSON.stringify(snapshot,null,1)+'\n\n'+
+    '任务：\n'+userTask
+  }
+ ];
+
+ const payload={model:cfg.model,messages};
+ if(!isReasoningModel(cfg.model)) payload.temperature=modeCfg.temp;
+
+ const headers={'Content-Type':'application/json'};
+ if(cfg.key) headers['Authorization']='Bearer '+cfg.key;
+
+ $('askAi').disabled=true;
+ $('askAi').textContent='分析中…';
+ $('aiStatus').textContent='正在请求 '+cfg.provider.name+'（'+modeCfg.name+'）…';
+ $('aiOutput').textContent='';
+ $('aiModeBadge').textContent=modeCfg.name;
+ updateProviderBadge();
+
+ try{
+  const res=await fetch(cfg.endpoint,{method:'POST',headers,body:JSON.stringify(payload)});
+  const raw=await res.text();
+  let data;
+  try{data=JSON.parse(raw)}catch{throw Error('服务返回非JSON：'+raw.slice(0,200));}
+  if(!res.ok)throw Error('HTTP '+res.status+'：'+(data.error?.message||data.message||raw.slice(0,200)));
+  const answer=data.choices?.[0]?.message?.content;
+  if(!answer)throw Error('响应中没有 choices[0].message.content，请确认接口兼容 OpenAI Chat Completions。');
+  $('aiOutput').textContent='【'+cfg.provider.name+' · '+modeCfg.name+'】\n\n'+answer;
+  $('aiStatus').textContent='AI 分析完成（'+modeCfg.name+'）。请独立核对行情和风险。';
+ }catch(e){
+  $('aiStatus').textContent='AI 请求失败：'+e.message+'。可能是 Key 错误、余额不足、模型名错误、CORS 限制或网络问题。';
+ }finally{
+  $('askAi').disabled=false;
+  $('askAi').textContent='分析当前行情';
+ }
+};
+
+// 初始化服务商预设
+applyProvider('openai');
 
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 </script></body></html>
