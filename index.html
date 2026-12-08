@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827"><link rel="manifest" href="manifest.webmanifest">
+<title>CryptoPilot AI</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#131f31;--panel2:#1a2940;--line:#293b55;--txt:#eef4ff;--muted:#9aabc2;--green:#35d39a;--red:#ff687c;--blue:#78aaff;--yellow:#f4c76a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:18px 16px 14px;background:linear-gradient(135deg,#142944,#101827);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.brand{font-size:20px;font-weight:800;letter-spacing:.2px}.brand span{color:var(--green)}.sub{color:var(--muted);font-size:12px;margin-top:4px}
+main{padding:14px;max-width:760px;margin:auto;padding-bottom:90px}
+nav{display:flex;gap:8px;overflow:auto;margin:0 0 14px}
+nav button,.btn{border:1px solid var(--line);background:var(--panel2);color:var(--txt);border-radius:11px;padding:10px 13px;font-weight:650;white-space:nowrap}
+nav button.active,.btn.primary{background:#244b78;border-color:#3d73ad}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}.muted{color:var(--muted)}.tiny{font-size:12px}.price{font-size:27px;font-weight:800;letter-spacing:-.6px}
+input,select{background:#0d1727;border:1px solid var(--line);border-radius:10px;color:var(--txt);padding:11px;width:100%;min-width:0}
+label{display:block;color:var(--muted);font-size:12px;margin:0 0 6px}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}.controls .wide{grid-column:1/-1}
+.metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}.metric{background:#0e1929;border-radius:11px;padding:11px}.metric b{display:block;font-size:17px;margin-top:4px}
+.pill{font-size:11px;padding:5px 8px;border-radius:30px;background:#26364b;color:#c6d6eb}.green{color:var(--green)}.red{color:var(--red)}.yellow{color:var(--yellow)}
+.signal{font-size:23px;font-weight:850}.bar{height:8px;background:#26364b;border-radius:8px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--blue)}
+table{width:100%;border-collapse:collapse;font-size:13px}td{padding:9px 3px;border-bottom:1px solid var(--line)}td:last-child{text-align:right;font-weight:700}
+button:disabled{opacity:.5}.notice{background:#332b19;border:1px solid #66532b;color:#f6d994;padding:11px;border-radius:12px;font-size:12px;line-height:1.5}
+.good{color:var(--green)}.bad{color:var(--red)}.hidden{display:none}.foot{color:var(--muted);font-size:11px;text-align:center;padding:16px}
+canvas{width:100%;height:170px;display:block;background:#0e1929;border-radius:10px}
+@media(min-width:600px){.metrics{grid-template-columns:repeat(4,1fr)}}
+</style></head>
+<body>
+<header><div class="brand">◈ CryptoPilot <span>AI</span></div><div class="sub">合约行情 · 技术分析 · 风险管理　|　分析模式，不连接下单权限</div></header>
+<main>
+<nav id="tabs"><button class="active" data-tab="analysis">行情分析</button><button data-tab="risk">仓位风控</button><button data-tab="method">策略说明</button></nav>
+<section id="analysis">
+<div class="card">
+<div class="controls">
+<div><label>交易所</label><select id="exchange"><option value="binance">Binance USDT-M</option><option value="okx">OKX Swap</option><option value="bybit">Bybit Linear</option></select></div>
+<div><label>交易对</label><input id="symbol" value="BTCUSDT" autocapitalize="characters"></div>
+<div><label>分析周期</label><select id="interval"><option>5m</option><option selected>15m</option><option>1h</option><option>4h</option><option>1d</option></select></div>
+<div><label>资金基准 (USDT)</label><input id="capital" type="number" min="1" step="1" value="10"></div>
+<div class="wide row"><button class="btn primary" id="analyze" style="flex:1">分析行情</button><span id="status" class="tiny muted">等待获取数据</span></div>
+</div></div>
+<div class="card">
+<div class="row"><div><div class="muted tiny" id="pairTitle">BTCUSDT · 15m</div><div class="price" id="lastPrice">--</div></div><span class="pill" id="exchangeTag">BINANCE</span></div>
+<div class="row tiny muted" style="margin-top:8px"><span id="change">等待行情数据</span><span id="updated">--</span></div>
+<canvas id="chart" width="700" height="210"></canvas>
+</div>
+<div class="card">
+<div class="row"><b>策略判断</b><span class="pill" id="signalTag">尚未分析</span></div>
+<div class="signal" id="signalText" style="margin:12px 0 5px">等待行情数据</div>
+<div class="muted tiny" id="signalReason">点击“分析行情”获取公开市场K线并计算技术指标。</div>
+<div style="margin-top:14px" class="row"><span class="tiny muted">多头评分</span><b id="longScore">--</b></div><div class="bar"><i id="longBar" style="width:0%"></i></div>
+<div style="margin-top:10px" class="row"><span class="tiny muted">空头评分</span><b id="shortScore">--</b></div><div class="bar"><i id="shortBar" style="width:0%;background:var(--red)"></i></div>
+</div>
+<div class="card"><b>技术指标</b><div class="metrics" style="margin-top:11px">
+<div class="metric"><span class="muted tiny">RSI(14)</span><b id="rsi">--</b></div><div class="metric"><span class="muted tiny">MACD</span><b id="macd">--</b></div>
+<div class="metric"><span class="muted tiny">EMA20</span><b id="ema20">--</b></div><div class="metric"><span class="muted tiny">EMA50</span><b id="ema50">--</b></div>
+<div class="metric"><span class="muted tiny">ATR(14)</span><b id="atr">--</b></div><div class="metric"><span class="muted tiny">成交量趋势</span><b id="volume">--</b></div>
+</div></div>
+<div class="card"><b>策略计划（参考，不是下单指令）</b><table><tr><td>参考入场价</td><td id="entry">--</td></tr><tr><td>止损参考</td><td id="stop">--</td></tr><tr><td>止盈目标 1 / 2</td><td id="targets">--</td></tr><tr><td>盈亏比（目标1）</td><td id="rr">--</td></tr><tr><td>建议风险预算</td><td id="riskBudget">--</td></tr></table><div class="tiny muted" style="margin-top:8px">仅在信号明确且风险收益比合适时考虑；实际成交、手续费、资金费率及滑点会改变结果。</div></div>
+</section>
+<section id="risk" class="hidden">
+<div class="card"><b>仓位与杠杆计算器</b><p class="muted tiny">以账户净值和止损距离反推仓位，不以杠杆倍数决定风险。</p>
+<div class="controls">
+<div><label>账户资金 (USDT)</label><input id="rCapital" type="number" value="10" min="1"></div>
+<div><label>单笔风险 (%)</label><input id="riskPct" type="number" value="1" min=".1" max="5" step=".1"></div>
+<div><label>入场价</label><input id="rEntry" type="number" placeholder="例如 90000"></div>
+<div><label>止损价</label><input id="rStop" type="number" placeholder="例如 89100"></div>
+<div><label>杠杆倍数（仅估算）</label><select id="leverage"><option>1</option><option>2</option><option selected>3</option><option>5</option><option>10</option><option>20</option></select></div>
+<div><label>方向</label><select id="direction"><option value="long">做多</option><option value="short">做空</option></select></div>
+</div><button class="btn primary" id="calcRisk" style="width:100%;margin-top:12px">计算仓位</button>
+<div class="metrics" style="margin-top:12px"><div class="metric"><span class="muted tiny">最大计划亏损</span><b id="maxLoss">--</b></div><div class="metric"><span class="muted tiny">名义仓位</span><b id="notional">--</b></div><div class="metric"><span class="muted tiny">币数量</span><b id="quantity">--</b></div><div class="metric"><span class="muted tiny">预估保证金</span><b id="margin">--</b></div></div>
+<div class="notice" style="margin-top:12px">10 USDT 小额账户需特别注意交易所最小下单金额、手续费和最小价格精度。若计算仓位低于交易所最小门槛，应放弃交易，不要为了满足门槛而提高风险。</div></div>
+</section>
+<section id="method" class="hidden">
+<div class="card"><b>当前策略规则</b><table>
+<tr><td>趋势过滤</td><td>EMA20 与 EMA50 相对位置</td></tr><tr><td>趋势确认</td><td>价格相对 EMA200</td></tr><tr><td>动能</td><td>RSI(14) 与 MACD 柱体方向</td></tr><tr><td>波动止损</td><td>ATR(14) × 1.5</td></tr><tr><td>目标价</td><td>风险距离 × 2 / × 3</td></tr><tr><td>信号阈值</td><td>综合评分差至少 2 分</td></tr></table></div>
+<div class="card"><b>评分逻辑</b><p class="muted tiny">EMA20&gt;EMA50、价格高于EMA200、RSI处于偏强区、MACD柱体为正、成交量高于近20根均量，分别贡献多头分数；反向条件贡献空头分数。得分接近时输出观望。</p></div>
+<div class="card"><b>数据与隐私</b><p class="muted tiny">行情通过交易所公开接口获取，不需要 API Key。此版本不读取账户、不保存密钥、不执行交易。行情接口可能因网络、地区限制或跨域策略无法访问。</p></div>
+</section>
+<div class="foot">CryptoPilot AI · Prototype v0.1 · 不构成投资建议</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let candles=[], lastAnalysis=null;
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));b.classList.add('active');['analysis','risk','method'].forEach(t=>$(t).classList.toggle('hidden',t!==b.dataset.tab));});
+function fmt(n){if(!Number.isFinite(n))return '--';return n>=100? n.toLocaleString('en-US',{maximumFractionDigits:2}):n.toPrecision(6)}
+function ema(a,p){let k=2/(p+1),out=[],v=a[0];for(let x of a){v=x*k+v*(1-k);out.push(v)}return out}
+function rsi(a,p=14){if(a.length<=p)return NaN;let g=0,l=0;for(let i=1;i<=p;i++){let d=a[i]-a[i-1];g+=Math.max(0,d);l+=Math.max(0,-d)}g/=p;l/=p;let v=[];for(let i=p+1;i<a.length;i++){let d=a[i]-a[i-1];g=(g*(p-1)+Math.max(0,d))/p;l=(l*(p-1)+Math.max(0,-d))/p}return l===0?100:100-100/(1+g/l)}
+function atr(cs,p=14){let trs=[];for(let i=1;i<cs.length;i++){let c=cs[i],prev=cs[i-1];trs.push(Math.max(c.h-c.l,Math.abs(c.h-prev.c),Math.abs(c.l-prev.c)))}return trs.slice(-p).reduce((a,b)=>a+b,0)/Math.min(p,trs.length)}
+function macd(a){let e12=ema(a,12),e26=ema(a,26),line=a.map((_,i)=>e12[i]-e26[i]),sig=ema(line,9);return {line:line.at(-1),hist:line.at(-1)-sig.at(-1)}}
+async function loadData(){
+ const ex=$('exchange').value, sym=$('symbol').value.trim().toUpperCase().replace('/',''), tf=$('interval').value;
+ $('status').textContent='正在获取公开行情…';$('analyze').disabled=true;
+ try{
+ let url,parse;
+ if(ex==='binance'){url=`https://fapi.binance.com/fapi/v1/klines?symbol=${encodeURIComponent(sym)}&interval=${tf}&limit=240`;parse=x=>x.map(k=>({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}))}
+ else if(ex==='okx'){let inst=sym.replace(/USDT$/,'-USDT-SWAP');url=`https://www.okx.com/api/v5/market/candles?instId=${encodeURIComponent(inst)}&bar=${tf}&limit=240`;parse=x=>x.reverse().map(k=>({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}))}
+ else {let interval=({'5m':'5','15m':'15','1h':'60','4h':'240','1d':'D'})[tf];url=`https://api.bybit.com/v5/market/kline?category=linear&symbol=${encodeURIComponent(sym)}&interval=${interval}&limit=240`;parse=x=>x.reverse().map(k=>({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}))}
+ const res=await fetch(url);if(!res.ok)throw Error('HTTP '+res.status);const j=await res.json();
+ let arr=ex==='okx'?j.data:ex==='bybit'?j.result?.list:j;
+ if(ex==='binance'&&!Array.isArray(j))throw Error(j.msg||'接口返回异常');
+ if(!arr||!arr.length)throw Error(j.msg||j.retMsg||'没有返回K线数据');
+ candles=parse(arr);if(candles.length<60)throw Error('K线数量不足，无法可靠计算指标');
+ runAnalysis();$('status').textContent='行情获取成功 · '+candles.length+' 根K线';
+ }catch(e){$('status').textContent='获取失败：'+e.message+'（可检查网络或切换交易所）';$('signalText').textContent='暂时无法分析';$('signalReason').textContent='未获取到有效行情，不会使用虚构数据生成信号。';}
+ finally{$('analyze').disabled=false}
+}
+function drawChart(cs){let c=$('chart'),ctx=c.getContext('2d'),w=c.width,h=c.height;ctx.clearRect(0,0,w,h);let data=cs.slice(-70),lo=Math.min(...data.map(x=>x.l)),hi=Math.max(...data.map(x=>x.h)),pad=(hi-lo)*.08||1;lo-=pad;hi+=pad;let y=v=>h-12-(v-lo)/(hi-lo)*(h-24),step=w/data.length;
+ ctx.strokeStyle='#293b55';ctx.lineWidth=1;for(let i=1;i<4;i++){let yy=i*h/4;ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(w,yy);ctx.stroke()}
+ data.forEach((d,i)=>{let x=i*step+step/2,up=d.c>=d.o;ctx.strokeStyle=up?'#35d39a':'#ff687c';ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.moveTo(x,y(d.h));ctx.lineTo(x,y(d.l));ctx.stroke();let top=y(Math.max(d.o,d.c)),bot=y(Math.min(d.o,d.c));ctx.fillRect(x-step*.28,top,step*.56,Math.max(1,bot-top));});
+}
+function runAnalysis(){
+ const cs=candles,cl=cs.map(x=>x.c),vol=cs.map(x=>x.v),price=cl.at(-1),e20=ema(cl,20).at(-1),e50=ema(cl,50).at(-1),e200=ema(cl,200).at(-1),rv=rsi(cl),m=macd(cl),av=atr(cs),vAvg=vol.slice(-21,-1).reduce((a,b)=>a+b,0)/20,vNow=vol.at(-1);
+ let L=0,S=0,reasons=[];
+ if(e20>e50)L++;else S++;
+ if(price>e200)L++;else S++;
+ if(rv>55&&rv<75)L++;else if(rv<45&&rv>25)S++;
+ if(m.hist>0)L++;else S++;
+ if(vNow>vAvg*1.2){if(price>cs.at(-1).o)L++;else S++}
+ let sig='观望',dir=null;
+ if(L>=4&&L-S>=2){sig='偏多信号';dir='long'}else if(S>=4&&S-L>=2){sig='偏空信号';dir='short'}
+ let entry=price,stop=dir==='long'?price-1.5*av:dir==='short'?price+1.5*av:null,t1=dir==='long'?price+3*av:dir==='short'?price-3*av:null,t2=dir==='long'?price+4.5*av:dir==='short'?price-4.5*av:null;
+ $('pairTitle').textContent=$('symbol').value.toUpperCase()+' · '+$('interval').value;$('lastPrice').textContent=fmt(price);$('exchangeTag').textContent=$('exchange').value.toUpperCase();$('change').textContent='本周期开收变化 '+((price/cs.at(-1).o-1)*100).toFixed(2)+'%';$('updated').textContent='更新于 '+new Date().toLocaleTimeString();
+ $('signalText').textContent=sig;$('signalText').className='signal '+(dir==='long'?'green':dir==='short'?'red':'yellow');$('signalTag').textContent='多 '+L+' / 空 '+S;$('signalReason').textContent=`EMA趋势、价格位置、RSI、MACD及成交量评分。当前${dir==='long'?'多头条件占优':dir==='short'?'空头条件占优':'多空优势不足'}；这不是预测保证。`;
+ $('longScore').textContent=L+'/5';$('shortScore').textContent=S+'/5';$('longBar').style.width=L*20+'%';$('shortBar').style.width=S*20+'%';
+ $('rsi').textContent=fmt(rv);$('macd').textContent=fmt(m.hist);$('ema20').textContent=fmt(e20);$('ema50').textContent=fmt(e50);$('atr').textContent=fmt(av);$('volume').textContent=vNow>vAvg*1.2?'放量':vNow<vAvg*.8?'缩量':'正常';
+ let cap=+$('capital').value||10,budget=cap*.01;
+ $('entry').textContent=dir?fmt(entry):'观望，不建议入场';$('stop').textContent=dir?fmt(stop):'--';$('targets').textContent=dir?fmt(t1)+' / '+fmt(t2):'--';$('rr').textContent=dir?'2.0 / 3.0':'--';$('riskBudget').textContent=budget.toFixed(2)+' USDT（1%）';
+ lastAnalysis={price,dir,stop,atr:av};drawChart(cs);
+}
+$('analyze').onclick=loadData;
+$('calcRisk').onclick=()=>{let cap=+$('rCapital').value,rp=+$('riskPct').value/100,e=+$('rEntry').value,s=+$('rStop').value,lev=+$('leverage').value,dir=$('direction').value;
+ if(!(cap>0&&rp>0&&e>0&&s>0)||e===s){alert('请填写有效的资金、风险比例、入场价和止损价。');return}
+ if((dir==='long'&&s>=e)||(dir==='short'&&s<=e)){alert('止损价与交易方向不匹配。');return}
+ let risk=cap*rp,dist=Math.abs(e-s)/e,notional=risk/dist,qty=notional/e,margin=notional/lev;
+ $('maxLoss').textContent=risk.toFixed(3)+' USDT';$('notional').textContent=notional.toFixed(2)+' USDT';$('quantity').textContent=qty.toPrecision(5);$('margin').textContent=margin.toFixed(2)+' USDT';
+};
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+</script></body></html>
