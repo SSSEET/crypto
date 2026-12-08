@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101827"><link rel="manifest" href="manifest.webmanifest">
-<title>CryptoPilot AI</title>
+<title>CryptoPilot AI 2.0</title>
 <style>
 :root{color-scheme:dark;--bg:#0b1220;--panel:#131f31;--panel2:#1a2940;--line:#293b55;--txt:#eef4ff;--muted:#9aabc2;--green:#35d39a;--red:#ff687c;--blue:#78aaff;--yellow:#f4c76a}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -28,15 +28,15 @@ canvas{width:100%;height:170px;display:block;background:#0e1929;border-radius:10
 @media(min-width:600px){.metrics{grid-template-columns:repeat(4,1fr)}}
 </style></head>
 <body>
-<header><div class="brand">◈ CryptoPilot <span>AI</span></div><div class="sub">合约行情 · 技术分析 · 风险管理　|　分析模式，不连接下单权限</div></header>
+<header><div class="brand">◈ CryptoPilot <span>AI</span></div><div class="sub">多交易所行情 · 多周期共振 · 策略回测 · AI 解读　|　只分析，不自动下单</div></header>
 <main>
-<nav id="tabs"><button class="active" data-tab="analysis">行情分析</button><button data-tab="risk">仓位风控</button><button data-tab="method">策略说明</button></nav>
+<nav id="tabs"><button class="active" data-tab="analysis">行情分析</button><button data-tab="mtf">多周期</button><button data-tab="risk">仓位风控</button><button data-tab="backtest">历史回测</button><button data-tab="ai">AI 助手</button><button data-tab="method">策略说明</button></nav>
 <section id="analysis">
 <div class="card">
 <div class="controls">
 <div><label>交易所</label><select id="exchange"><option value="bitget" selected>Bitget USDT Futures</option><option value="binance">Binance USDT-M</option><option value="okx">OKX Swap</option><option value="bybit">Bybit Linear</option></select></div>
 <div><label>交易对</label><input id="symbol" value="BTCUSDT" autocapitalize="characters"></div>
-<div><label>分析周期</label><select id="interval"><option>5m</option><option selected>15m</option><option>1h</option><option>4h</option><option>1d</option></select></div>
+<div><label>分析周期</label><select id="interval"><option>5m</option><option selected>15m</option><option>1h</option><option>4h</option><option>6h</option><option>8h</option><option>1d</option></select></div>
 <div><label>资金基准 (USDT)</label><input id="capital" type="number" min="1" step="1" value="10"></div>
 <div class="wide row"><button class="btn primary" id="analyze" style="flex:1">分析行情</button><span id="status" class="tiny muted">等待获取数据</span></div>
 </div></div>
@@ -57,7 +57,8 @@ canvas{width:100%;height:170px;display:block;background:#0e1929;border-radius:10
 <div class="metric"><span class="muted tiny">EMA20</span><b id="ema20">--</b></div><div class="metric"><span class="muted tiny">EMA50</span><b id="ema50">--</b></div>
 <div class="metric"><span class="muted tiny">ATR(14)</span><b id="atr">--</b></div><div class="metric"><span class="muted tiny">成交量趋势</span><b id="volume">--</b></div>
 </div></div>
-<div class="card"><b>策略计划（参考，不是下单指令）</b><table><tr><td>参考入场价</td><td id="entry">--</td></tr><tr><td>止损参考</td><td id="stop">--</td></tr><tr><td>止盈目标 1 / 2</td><td id="targets">--</td></tr><tr><td>盈亏比（目标1）</td><td id="rr">--</td></tr><tr><td>建议风险预算</td><td id="riskBudget">--</td></tr></table><div class="tiny muted" style="margin-top:8px">仅在信号明确且风险收益比合适时考虑；实际成交、手续费、资金费率及滑点会改变结果。</div></div>
+<div class="card"><b>关键价位</b><table><tr><td>最近支撑位</td><td id="support">--</td></tr><tr><td>最近压力位</td><td id="resistance">--</td></tr><tr><td>EMA200</td><td id="ema200">--</td></tr><tr><td>当前波动率（ATR/价格）</td><td id="atrPct">--</td></tr></table></div>
+<div class="card"><b>策略计划（参考，不是下单指令）</b><table><tr><td>参考入场价</td><td id="entry">--</td></tr><tr><td>止损参考</td><td id="stop">--</td></tr><tr><td>止盈目标 1 / 2</td><td id="targets">--</td></tr><tr><td>盈亏比（目标1）</td><td id="rr">--</td></tr><tr><td>建议风险预算</td><td id="riskBudget">--</td></tr></table><div class="tiny muted" style="margin-top:8px">仅在信号明确且风险收益比合适时考虑；实际成交、手续费、资金费率及滑点会改变结果。</div><button class="btn" id="fillRisk" style="width:100%;margin-top:10px">将当前计划填入仓位计算器</button></div>
 </section>
 <section id="risk" class="hidden">
 <div class="card"><b>仓位与杠杆计算器</b><p class="muted tiny">以账户净值和止损距离反推仓位，不以杠杆倍数决定风险。</p>
@@ -72,18 +73,28 @@ canvas{width:100%;height:170px;display:block;background:#0e1929;border-radius:10
 <div class="metrics" style="margin-top:12px"><div class="metric"><span class="muted tiny">最大计划亏损</span><b id="maxLoss">--</b></div><div class="metric"><span class="muted tiny">名义仓位</span><b id="notional">--</b></div><div class="metric"><span class="muted tiny">币数量</span><b id="quantity">--</b></div><div class="metric"><span class="muted tiny">预估保证金</span><b id="margin">--</b></div></div>
 <div class="notice" style="margin-top:12px">10 USDT 小额账户需特别注意交易所最小下单金额、手续费和最小价格精度。若计算仓位低于交易所最小门槛，应放弃交易，不要为了满足门槛而提高风险。</div></div>
 </section>
+<section id="mtf" class="hidden">
+<div class="card"><div class="row"><b>多周期趋势共振</b><button class="btn" id="refreshMtf">刷新多周期</button></div><p class="muted tiny">独立获取各周期公开K线，比较 EMA20/EMA50 与价格位置。不同交易所不支持的原生周期会明确标记，不会伪造K线。</p><table><thead><tr><td>周期</td><td>方向</td><td>价格 / EMA20</td></tr></thead><tbody id="mtfRows"><tr><td colspan="3">请先获取行情，再刷新多周期</td></tr></tbody></table><div class="notice" style="margin-top:10px">多周期一致只能作为过滤条件，不能保证行情继续沿该方向运行。</div></div>
+</section>
+<section id="backtest" class="hidden">
+<div class="card"><b>历史策略回测</b><p class="muted tiny">使用当前交易所、交易对及周期已获取的K线。示例策略：EMA20/EMA50 交叉，下一根K线执行，计入双边手续费估算；不代表实盘成交。</p><div class="controls"><div><label>单边手续费估算 (%)</label><input id="feePct" type="number" value="0.06" min="0" step="0.01"></div><div><label>回测方向</label><select id="btDirection"><option value="both">多空双向</option><option value="long">仅做多</option><option value="short">仅做空</option></select></div></div><button class="btn primary" id="runBacktest" style="width:100%;margin-top:12px">运行历史回测</button><div class="metrics" style="margin-top:12px"><div class="metric"><span class="muted tiny">交易次数</span><b id="btTrades">--</b></div><div class="metric"><span class="muted tiny">胜率</span><b id="btWin">--</b></div><div class="metric"><span class="muted tiny">累计收益</span><b id="btReturn">--</b></div><div class="metric"><span class="muted tiny">最大回撤</span><b id="btDD">--</b></div></div><table style="margin-top:10px"><tr><td>盈利因子</td><td id="btPF">--</td></tr><tr><td>平均单笔收益</td><td id="btAvg">--</td></tr><tr><td>回测样本</td><td id="btSample">--</td></tr></table><div id="btNote" class="muted tiny" style="margin-top:8px">回测结果仅是历史模拟，未计入资金费率、滑点、强平机制及交易所最小下单限制。</div></div>
+</section>
+<section id="ai" class="hidden">
+<div class="card"><b>AI API 设置</b><p class="muted tiny">支持 OpenAI-compatible Chat Completions 接口。密钥仅保存在当前页面内存中，刷新页面后需要重新填写。</p><div style="margin-top:10px"><label>API Base URL</label><input id="aiEndpoint" value="https://api.openai.com/v1/chat/completions" autocomplete="off"></div><div style="margin-top:10px"><label>模型名称</label><input id="aiModel" placeholder="填写服务商提供的模型名称"></div><div style="margin-top:10px"><label>API Key</label><input id="aiKey" type="password" placeholder="粘贴你的 API Key" autocomplete="off"></div><div class="notice" style="margin-top:10px">安全提醒：在 GitHub Pages 等纯前端网页中输入密钥，密钥会被浏览器用于直接请求服务商，具备访问网页的人可能通过开发者工具或恶意脚本窃取。不要使用有高额度或重要权限的密钥；建议使用单独、限额的密钥或自建后端代理。部分服务商会因 CORS 跨域策略阻止浏览器直接调用。</div><button class="btn" id="clearAi" style="width:100%;margin-top:10px">清空 API 密钥</button></div>
+<div class="card"><div class="row"><b>AI 行情解读</b><button class="btn primary" id="askAi">分析当前行情</button></div><p class="muted tiny">先成功获取行情，再调用 AI。AI 只解释本地计算结果，不负责生成或执行订单。</p><div id="aiStatus" class="muted tiny" style="margin:10px 0">等待调用</div><div id="aiOutput" style="white-space:pre-wrap;line-height:1.65;font-size:14px">这里将显示 AI 对趋势、风险、入场条件和观望条件的分析。</div></div>
+</section>
 <section id="method" class="hidden">
 <div class="card"><b>当前策略规则</b><table>
-<tr><td>趋势过滤</td><td>EMA20 与 EMA50 相对位置</td></tr><tr><td>趋势确认</td><td>价格相对 EMA200</td></tr><tr><td>动能</td><td>RSI(14) 与 MACD 柱体方向</td></tr><tr><td>波动止损</td><td>ATR(14) × 1.5</td></tr><tr><td>目标价</td><td>风险距离 × 2 / × 3</td></tr><tr><td>信号阈值</td><td>综合评分差至少 2 分</td></tr></table></div>
+<tr><td>趋势过滤</td><td>EMA20 与 EMA50 相对位置</td></tr><tr><td>趋势确认</td><td>价格相对 EMA200</td></tr><tr><td>动能</td><td>RSI(14) 与 MACD 柱体方向</td></tr><tr><td>波动止损</td><td>ATR(14) × 1.5</td></tr><tr><td>目标价</td><td>风险距离 × 2 / × 3</td></tr><tr><td>信号阈值</td><td>综合评分差至少 2 分</td></tr><tr><td>风险模型</td><td>平衡型默认单笔风险 1%，可手动调整</td></tr><tr><td>多周期过滤</td><td>1h / 4h / 1d 趋势方向对照</td></tr><tr><td>回测</td><td>EMA20/EMA50 交叉示例策略</td></tr></table></div>
 <div class="card"><b>评分逻辑</b><p class="muted tiny">EMA20&gt;EMA50、价格高于EMA200、RSI处于偏强区、MACD柱体为正、成交量高于近20根均量，分别贡献多头分数；反向条件贡献空头分数。得分接近时输出观望。</p></div>
 <div class="card"><b>数据与隐私</b><p class="muted tiny">Bitget 优先使用公开 V3 USDT 永续合约 K 线接口，失败时自动回退 V2，不需要 API Key。此版本不读取账户、不保存密钥、不执行交易。行情接口可能因网络、地区限制或浏览器跨域策略无法访问。</p></div>
 </section>
-<div class="foot">CryptoPilot AI · Prototype v0.1 · 不构成投资建议</div>
+<div class="foot">CryptoPilot AI 2.0 · Analysis Only · 不构成投资建议</div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
 let candles=[], lastAnalysis=null;
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));b.classList.add('active');['analysis','risk','method'].forEach(t=>$(t).classList.toggle('hidden',t!==b.dataset.tab));});
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));b.classList.add('active');['analysis','mtf','risk','backtest','ai','method'].forEach(t=>$(t).classList.toggle('hidden',t!==b.dataset.tab));});
 function fmt(n){if(!Number.isFinite(n))return '--';return n>=100? n.toLocaleString('en-US',{maximumFractionDigits:2}):n.toPrecision(6)}
 function ema(a,p){let k=2/(p+1),out=[],v=a[0];for(let x of a){v=x*k+v*(1-k);out.push(v)}return out}
 function rsi(a,p=14){if(a.length<=p)return NaN;let g=0,l=0;for(let i=1;i<=p;i++){let d=a[i]-a[i-1];g+=Math.max(0,d);l+=Math.max(0,-d)}g/=p;l/=p;let v=[];for(let i=p+1;i<a.length;i++){let d=a[i]-a[i-1];g=(g*(p-1)+Math.max(0,d))/p;l=(l*(p-1)+Math.max(0,-d))/p}return l===0?100:100-100/(1+g/l)}
@@ -117,13 +128,16 @@ async function loadData(){
   const compact=normalizeUsdtSymbol(raw);
   const base=compact.slice(0,-4);
   const tfMap={
-   bitget:{'5m':'5m','15m':'15m','1h':'1H','4h':'4H','1d':'1D'},
-   binance:{'5m':'5m','15m':'15m','1h':'1h','4h':'4h','1d':'1d'},
-   okx:{'5m':'5m','15m':'15m','1h':'1H','4h':'4H','1d':'1D'},
-   bybit:{'5m':'5','15m':'15','1h':'60','4h':'240','1d':'D'}
+   bitget:{'5m':'5m','15m':'15m','1h':'1H','4h':'4H','6h':'6H','1d':'1D'},
+   binance:{'5m':'5m','15m':'15m','1h':'1h','4h':'4h','6h':'6h','8h':'8h','1d':'1d'},
+   okx:{'5m':'5m','15m':'15m','1h':'1H','4h':'4H','6h':'6H','1d':'1D'},
+   bybit:{'5m':'5','15m':'15','1h':'60','4h':'240','6h':'360','1d':'D'}
   };
   const interval=tfMap[ex]?.[tf];
-  if(!interval) throw Error('不支持的分析周期：'+tf);
+  if(!interval) {
+   if(tf==='8h') throw Error(ex.toUpperCase()+' 当前行情接口不提供原生8小时K线；请切换 Binance USDT-M 使用8h，避免用错误周期伪造数据。');
+   throw Error(ex.toUpperCase()+' 当前接口暂不支持该分析周期：'+tf);
+  }
   let rows, sourceLabel=ex.toUpperCase();
 
   if(ex==='bitget'){
@@ -192,10 +206,12 @@ function runAnalysis(){
  $('pairTitle').textContent=$('symbol').value.toUpperCase()+' · '+$('interval').value;$('lastPrice').textContent=fmt(price);$('exchangeTag').textContent=$('exchange').value==='bitget'?'BITGET':$('exchange').value.toUpperCase();$('change').textContent='本周期开收变化 '+((price/cs.at(-1).o-1)*100).toFixed(2)+'%';$('updated').textContent='更新于 '+new Date().toLocaleTimeString();
  $('signalText').textContent=sig;$('signalText').className='signal '+(dir==='long'?'green':dir==='short'?'red':'yellow');$('signalTag').textContent='多 '+L+' / 空 '+S;$('signalReason').textContent=`EMA趋势、价格位置、RSI、MACD及成交量评分。当前${dir==='long'?'多头条件占优':dir==='short'?'空头条件占优':'多空优势不足'}；这不是预测保证。`;
  $('longScore').textContent=L+'/5';$('shortScore').textContent=S+'/5';$('longBar').style.width=L*20+'%';$('shortBar').style.width=S*20+'%';
- $('rsi').textContent=fmt(rv);$('macd').textContent=fmt(m.hist);$('ema20').textContent=fmt(e20);$('ema50').textContent=fmt(e50);$('atr').textContent=fmt(av);$('volume').textContent=vNow>vAvg*1.2?'放量':vNow<vAvg*.8?'缩量':'正常';
+ $('rsi').textContent=fmt(rv);$('macd').textContent=fmt(m.hist);$('ema20').textContent=fmt(e20);$('ema50').textContent=fmt(e50);$('ema200').textContent=fmt(e200);$('atr').textContent=fmt(av);$('atrPct').textContent=(av/price*100).toFixed(2)+'%';$('volume').textContent=vNow>vAvg*1.2?'放量':vNow<vAvg*.8?'缩量':'正常';
+ const recent=cs.slice(-80), pivots=[];for(let i=2;i<recent.length-2;i++){if(recent[i].l<recent[i-1].l&&recent[i].l<recent[i-2].l&&recent[i].l<recent[i+1].l&&recent[i].l<recent[i+2].l)pivots.push({type:'s',v:recent[i].l});if(recent[i].h>recent[i-1].h&&recent[i].h>recent[i-2].h&&recent[i].h>recent[i+1].h&&recent[i].h>recent[i+2].h)pivots.push({type:'r',v:recent[i].h});}
+ const supports=pivots.filter(x=>x.type==='s'&&x.v<price).sort((a,b)=>b.v-a.v),resists=pivots.filter(x=>x.type==='r'&&x.v>price).sort((a,b)=>a.v-b.v);$('support').textContent=supports.length?fmt(supports[0].v):'暂未识别';$('resistance').textContent=resists.length?fmt(resists[0].v):'暂未识别';
  let cap=+$('capital').value||10,budget=cap*.01;
  $('entry').textContent=dir?fmt(entry):'观望，不建议入场';$('stop').textContent=dir?fmt(stop):'--';$('targets').textContent=dir?fmt(t1)+' / '+fmt(t2):'--';$('rr').textContent=dir?'2.0 / 3.0':'--';$('riskBudget').textContent=budget.toFixed(2)+' USDT（1%）';
- lastAnalysis={price,dir,stop,atr:av};drawChart(cs);
+ lastAnalysis={price,dir,stop,atr:av,longScore:L,shortScore:S,rsi:rv,macd:m.hist,ema20:e20,ema50:e50,ema200:e200,volume:vNow>vAvg*1.2?'放量':vNow<vAvg*.8?'缩量':'正常',support:supports[0]?.v??null,resistance:resists[0]?.v??null,exchange:$('exchange').value,symbol:$('symbol').value,interval:$('interval').value,candles:cs.length};drawChart(cs);
 }
 $('analyze').onclick=loadData;
 $('calcRisk').onclick=()=>{let cap=+$('rCapital').value,rp=+$('riskPct').value/100,e=+$('rEntry').value,s=+$('rStop').value,lev=+$('leverage').value,dir=$('direction').value;
@@ -204,5 +220,20 @@ $('calcRisk').onclick=()=>{let cap=+$('rCapital').value,rp=+$('riskPct').value/1
  let risk=cap*rp,dist=Math.abs(e-s)/e,notional=risk/dist,qty=notional/e,margin=notional/lev;
  $('maxLoss').textContent=risk.toFixed(3)+' USDT';$('notional').textContent=notional.toFixed(2)+' USDT';$('quantity').textContent=qty.toPrecision(5);$('margin').textContent=margin.toFixed(2)+' USDT';
 };
+
+async function fetchTimeframe(ex, compact, tf){
+ const base=compact.slice(0,-4);const maps={bitget:{'1h':'1H','4h':'4H','6h':'6H','1d':'1D'},binance:{'1h':'1h','4h':'4h','6h':'6h','8h':'8h','1d':'1d'},okx:{'1h':'1H','4h':'4H','6h':'6H','1d':'1D'},bybit:{'1h':'60','4h':'240','6h':'360','1d':'D'}};const interval=maps[ex]?.[tf];if(!interval)throw Error('该交易所不支持 '+tf);
+ let rows;if(ex==='binance'){let d=await requestJson('https://fapi.binance.com/fapi/v1/klines?'+new URLSearchParams({symbol:compact,interval,limit:'240'}),'Binance');rows=d;}
+ else if(ex==='okx'){let d=await requestJson('https://www.okx.com/api/v5/market/candles?'+new URLSearchParams({instId:base+'-USDT-SWAP',bar:interval,limit:'240'}),'OKX');if(d.code!=='0')throw Error(d.msg||'OKX API error');rows=d.data;}
+ else if(ex==='bybit'){let d=await requestJson('https://api.bybit.com/v5/market/kline?'+new URLSearchParams({category:'linear',symbol:compact,interval,limit:'240'}),'Bybit');if(d.retCode!==0)throw Error(d.retMsg||'Bybit API error');rows=d.result?.list;}
+ else {let q=new URLSearchParams({category:'USDT-FUTURES',symbol:compact,interval,limit:'240',type:'market'});let d;try{d=await requestJson('https://api.bitget.com/api/v3/market/candles?'+q,'Bitget');if(d.code!=='00000')throw Error(d.msg||'Bitget error');rows=d.data;}catch(e){let q2=new URLSearchParams({productType:'USDT-FUTURES',symbol:compact,granularity:interval,limit:'240'});d=await requestJson('https://api.bitget.com/api/v2/mix/market/candles?'+q2,'Bitget');if(d.code!=='00000')throw Error(d.msg||'Bitget error');rows=d.data;}}
+ return candleRows(rows,ex.toUpperCase());
+}
+$('fillRisk').onclick=()=>{if(!lastAnalysis||!lastAnalysis.dir||!lastAnalysis.stop){alert('当前没有明确的多空信号，暂不自动填入仓位计算器。');return;}const cap=+$('capital').value||10;$('rCapital').value=cap;$('rEntry').value=lastAnalysis.price;$('rStop').value=lastAnalysis.stop;$('direction').value=lastAnalysis.dir;$('riskPct').value='1';document.querySelector('[data-tab="risk"]').click();};
+$('refreshMtf').onclick=async()=>{const ex=$('exchange').value;let compact;try{compact=normalizeUsdtSymbol($('symbol').value);}catch(e){$('mtfRows').innerHTML='<tr><td colspan="3">'+e.message+'</td></tr>';return;}const body=$('mtfRows');body.innerHTML='';for(const tf of ['1h','4h','6h','8h','1d']){let tr=document.createElement('tr');tr.innerHTML='<td>'+tf+'</td><td>读取中…</td><td>--</td>';body.appendChild(tr);try{let cs=await fetchTimeframe(ex,compact,tf);let cl=cs.map(x=>x.c);if(cs.length<200)throw Error('K线不足200根');let p=cl.at(-1),a=ema(cl,20).at(-1),b=ema(cl,50).at(-1),trend=p>a&&a>b?'偏多':p<a&&a<b?'偏空':'震荡/分歧';tr.children[1].textContent=trend;tr.children[2].textContent=fmt(p)+' / '+fmt(a);tr.children[1].className=trend==='偏多'?'good':trend==='偏空'?'bad':'yellow';}catch(e){tr.children[1].textContent='不可用';tr.children[2].textContent=e.message;}}};
+$('runBacktest').onclick=()=>{if(candles.length<205){$('btNote').textContent='请先在“行情分析”获取至少205根有效K线。';return;}const fee=(+$('feePct').value||0)/100,mode=$('btDirection').value,cl=candles.map(x=>x.c),f=ema(cl,20),sl=ema(cl,50);let pos=0,entry=0,rets=[];for(let i=51;i<cl.length-1;i++){let want=f[i]>sl[i]?1:f[i]<sl[i]?-1:0;if(mode==='long'&&want<0)want=0;if(mode==='short'&&want>0)want=0;const execution=candles[i+1].o;if(pos!==want){if(pos!==0){let r=pos*(execution-entry)/entry-2*fee;rets.push(r);}if(want!==0){pos=want;entry=execution;}else pos=0;}}if(pos!==0){let last=cl.length-1;rets.push(pos*(cl[last]-entry)/entry-2*fee);}let wins=rets.filter(x=>x>0),loss=rets.filter(x=>x<0),grossWin=wins.reduce((a,b)=>a+b,0),grossLoss=-loss.reduce((a,b)=>a+b,0),equity=1,peak=1,maxdd=0;for(let r of rets){equity*=1+r;peak=Math.max(peak,equity);maxdd=Math.max(maxdd,(peak-equity)/peak);}const total=(equity-1)*100;$('btTrades').textContent=rets.length;$('btWin').textContent=rets.length?(wins.length/rets.length*100).toFixed(1)+'%':'--';$('btReturn').textContent=total.toFixed(2)+'%';$('btReturn').className=total>=0?'good':'bad';$('btDD').textContent=(maxdd*100).toFixed(2)+'%';$('btPF').textContent=grossLoss? (grossWin/grossLoss).toFixed(2):grossWin?'∞':'--';$('btAvg').textContent=rets.length?(rets.reduce((a,b)=>a+b,0)/rets.length*100).toFixed(3)+'%':'--';$('btSample').textContent=candles.length+' 根K线 · EMA20/50交叉';$('btNote').textContent='历史模拟完成。手续费按每次开仓和平仓各计一次；未计滑点、资金费率、强平及最小下单限制。';};
+$('clearAi').onclick=()=>{$('aiKey').value='';$('aiStatus').textContent='已清空页面中的密钥。';};
+$('askAi').onclick=async()=>{if(!lastAnalysis){$('aiStatus').textContent='请先获取并分析行情。';return;}const endpoint=$('aiEndpoint').value.trim(),model=$('aiModel').value.trim(),key=$('aiKey').value.trim();if(!endpoint||!model||!key){$('aiStatus').textContent='请填写 API URL、模型名称和 API Key。';return;}let url;try{url=new URL(endpoint);}catch{$('aiStatus').textContent='API URL 格式不正确。';return;}if(url.protocol!=='https:'&&url.hostname!=='localhost'){$('aiStatus').textContent='为保护密钥，API 地址必须使用 HTTPS（localhost 除外）。';return;}$('askAi').disabled=true;$('aiStatus').textContent='正在请求 AI 服务…';$('aiOutput').textContent='';const payload={model,temperature:0.2,messages:[{role:'system',content:'你是谨慎的加密货币市场分析助手。只能根据提供的公开行情技术指标进行解释，不得声称确定预测，不得建议满仓或保证收益。必须明确区分事实、推断和不确定性。输出中文，包含：趋势判断、多周期需要确认的事项、潜在入场触发条件、失效条件、风险提示、是否观望。用户只允许分析，绝不下单。'},{role:'user',content:'请分析以下行情快照，并给出平衡型风险视角的解释。资金基准10 USDT，单笔风险默认1%，仅分析不下单。\n'+JSON.stringify(lastAnalysis)}]};try{const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify(payload)});const raw=await res.text();let data;try{data=JSON.parse(raw)}catch{throw Error('服务返回非JSON：'+raw.slice(0,200));}if(!res.ok)throw Error('HTTP '+res.status+'：'+(data.error?.message||data.message||raw.slice(0,200)));const answer=data.choices?.[0]?.message?.content;if(!answer)throw Error('响应中没有 choices[0].message.content，请确认接口兼容 OpenAI Chat Completions。');$('aiOutput').textContent=answer;$('aiStatus').textContent='AI 分析完成。请独立核对行情和风险。';}catch(e){$('aiStatus').textContent='AI 请求失败：'+e.message+'。也可能是服务商 CORS 限制。';}finally{$('askAi').disabled=false;}};
+
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 </script></body></html>
