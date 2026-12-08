@@ -34,7 +34,7 @@ canvas{width:100%;height:170px;display:block;background:#0e1929;border-radius:10
 <section id="analysis">
 <div class="card">
 <div class="controls">
-<div><label>交易所</label><select id="exchange"><option value="binance">Binance USDT-M</option><option value="okx">OKX Swap</option><option value="bybit">Bybit Linear</option></select></div>
+<div><label>交易所</label><select id="exchange"><option value="bitget" selected>Bitget USDT Futures</option><option value="binance">Binance USDT-M</option><option value="okx">OKX Swap</option><option value="bybit">Bybit Linear</option></select></div>
 <div><label>交易对</label><input id="symbol" value="BTCUSDT" autocapitalize="characters"></div>
 <div><label>分析周期</label><select id="interval"><option>5m</option><option selected>15m</option><option>1h</option><option>4h</option><option>1d</option></select></div>
 <div><label>资金基准 (USDT)</label><input id="capital" type="number" min="1" step="1" value="10"></div>
@@ -76,7 +76,7 @@ canvas{width:100%;height:170px;display:block;background:#0e1929;border-radius:10
 <div class="card"><b>当前策略规则</b><table>
 <tr><td>趋势过滤</td><td>EMA20 与 EMA50 相对位置</td></tr><tr><td>趋势确认</td><td>价格相对 EMA200</td></tr><tr><td>动能</td><td>RSI(14) 与 MACD 柱体方向</td></tr><tr><td>波动止损</td><td>ATR(14) × 1.5</td></tr><tr><td>目标价</td><td>风险距离 × 2 / × 3</td></tr><tr><td>信号阈值</td><td>综合评分差至少 2 分</td></tr></table></div>
 <div class="card"><b>评分逻辑</b><p class="muted tiny">EMA20&gt;EMA50、价格高于EMA200、RSI处于偏强区、MACD柱体为正、成交量高于近20根均量，分别贡献多头分数；反向条件贡献空头分数。得分接近时输出观望。</p></div>
-<div class="card"><b>数据与隐私</b><p class="muted tiny">行情通过交易所公开接口获取，不需要 API Key。此版本不读取账户、不保存密钥、不执行交易。行情接口可能因网络、地区限制或跨域策略无法访问。</p></div>
+<div class="card"><b>数据与隐私</b><p class="muted tiny">Bitget 使用公开 USDT 永续合约 K 线接口，不需要 API Key。此版本不读取账户、不保存密钥、不执行交易。行情接口可能因网络、地区限制或浏览器跨域策略无法访问。</p></div>
 </section>
 <div class="foot">CryptoPilot AI · Prototype v0.1 · 不构成投资建议</div>
 </main>
@@ -94,16 +94,23 @@ async function loadData(){
  $('status').textContent='正在获取公开行情…';$('analyze').disabled=true;
  try{
  let url,parse;
- if(ex==='binance'){url=`https://fapi.binance.com/fapi/v1/klines?symbol=${encodeURIComponent(sym)}&interval=${tf}&limit=240`;parse=x=>x.map(k=>({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}))}
- else if(ex==='okx'){let inst=sym.replace(/USDT$/,'-USDT-SWAP');url=`https://www.okx.com/api/v5/market/candles?instId=${encodeURIComponent(inst)}&bar=${tf}&limit=240`;parse=x=>x.reverse().map(k=>({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}))}
- else {let interval=({'5m':'5','15m':'15','1h':'60','4h':'240','1d':'D'})[tf];url=`https://api.bybit.com/v5/market/kline?category=linear&symbol=${encodeURIComponent(sym)}&interval=${interval}&limit=240`;parse=x=>x.reverse().map(k=>({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}))}
+ if(ex==='bitget'){
+  const granularity=({'5m':'5m','15m':'15m','1h':'1H','4h':'4H','1d':'1D'})[tf];
+  url=`https://api.bitget.com/api/v2/mix/market/candles?symbol=${encodeURIComponent(sym)}&productType=USDT-FUTURES&granularity=${granularity}&limit=240`;
+  parse=x=>x.map(k=>({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}));
+ }
+ else if(ex==='binance'){url=`https://fapi.binance.com/fapi/v1/klines?symbol=${encodeURIComponent(sym)}&interval=${tf}&limit=240`;parse=x=>x.map(k=>({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}))}
+ else if(ex==='okx'){let inst=sym.replace(/USDT$/,'-USDT-SWAP');url=`https://www.okx.com/api/v5/market/candles?instId=${encodeURIComponent(inst)}&bar=${tf}&limit=240`;parse=x=>x.map(k=>({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}))}
+ else {let interval=({'5m':'5','15m':'15','1h':'60','4h':'240','1d':'D'})[tf];url=`https://api.bybit.com/v5/market/kline?category=linear&symbol=${encodeURIComponent(sym)}&interval=${interval}&limit=240`;parse=x=>x.map(k=>({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}))}
  const res=await fetch(url);if(!res.ok)throw Error('HTTP '+res.status);const j=await res.json();
- let arr=ex==='okx'?j.data:ex==='bybit'?j.result?.list:j;
+ if(ex==='bitget'&&j.code!=='00000')throw Error(j.msg||'Bitget 接口返回异常');
+ let arr=ex==='okx'?j.data:ex==='bybit'?j.result?.list:ex==='bitget'?j.data:j;
  if(ex==='binance'&&!Array.isArray(j))throw Error(j.msg||'接口返回异常');
  if(!arr||!arr.length)throw Error(j.msg||j.retMsg||'没有返回K线数据');
- candles=parse(arr);if(candles.length<60)throw Error('K线数量不足，无法可靠计算指标');
+ candles=parse(arr).sort((a,b)=>a.t-b.t);
+ if(candles.length<200)throw Error('只获取到 '+candles.length+' 根K线；EMA200 分析至少需要 200 根，请稍后重试或更换周期');
  runAnalysis();$('status').textContent='行情获取成功 · '+candles.length+' 根K线';
- }catch(e){$('status').textContent='获取失败：'+e.message+'（可检查网络或切换交易所）';$('signalText').textContent='暂时无法分析';$('signalReason').textContent='未获取到有效行情，不会使用虚构数据生成信号。';}
+ }catch(e){$('status').textContent='获取失败：'+e.message+'（可检查网络、交易对名称或接口跨域限制）';$('signalText').textContent='暂时无法分析';$('signalReason').textContent='未获取到有效行情，不会使用虚构数据生成信号。';}
  finally{$('analyze').disabled=false}
 }
 function drawChart(cs){let c=$('chart'),ctx=c.getContext('2d'),w=c.width,h=c.height;ctx.clearRect(0,0,w,h);let data=cs.slice(-70),lo=Math.min(...data.map(x=>x.l)),hi=Math.max(...data.map(x=>x.h)),pad=(hi-lo)*.08||1;lo-=pad;hi+=pad;let y=v=>h-12-(v-lo)/(hi-lo)*(h-24),step=w/data.length;
@@ -121,7 +128,7 @@ function runAnalysis(){
  let sig='观望',dir=null;
  if(L>=4&&L-S>=2){sig='偏多信号';dir='long'}else if(S>=4&&S-L>=2){sig='偏空信号';dir='short'}
  let entry=price,stop=dir==='long'?price-1.5*av:dir==='short'?price+1.5*av:null,t1=dir==='long'?price+3*av:dir==='short'?price-3*av:null,t2=dir==='long'?price+4.5*av:dir==='short'?price-4.5*av:null;
- $('pairTitle').textContent=$('symbol').value.toUpperCase()+' · '+$('interval').value;$('lastPrice').textContent=fmt(price);$('exchangeTag').textContent=$('exchange').value.toUpperCase();$('change').textContent='本周期开收变化 '+((price/cs.at(-1).o-1)*100).toFixed(2)+'%';$('updated').textContent='更新于 '+new Date().toLocaleTimeString();
+ $('pairTitle').textContent=$('symbol').value.toUpperCase()+' · '+$('interval').value;$('lastPrice').textContent=fmt(price);$('exchangeTag').textContent=$('exchange').value==='bitget'?'BITGET':$('exchange').value.toUpperCase();$('change').textContent='本周期开收变化 '+((price/cs.at(-1).o-1)*100).toFixed(2)+'%';$('updated').textContent='更新于 '+new Date().toLocaleTimeString();
  $('signalText').textContent=sig;$('signalText').className='signal '+(dir==='long'?'green':dir==='short'?'red':'yellow');$('signalTag').textContent='多 '+L+' / 空 '+S;$('signalReason').textContent=`EMA趋势、价格位置、RSI、MACD及成交量评分。当前${dir==='long'?'多头条件占优':dir==='short'?'空头条件占优':'多空优势不足'}；这不是预测保证。`;
  $('longScore').textContent=L+'/5';$('shortScore').textContent=S+'/5';$('longBar').style.width=L*20+'%';$('shortBar').style.width=S*20+'%';
  $('rsi').textContent=fmt(rv);$('macd').textContent=fmt(m.hist);$('ema20').textContent=fmt(e20);$('ema50').textContent=fmt(e50);$('atr').textContent=fmt(av);$('volume').textContent=vNow>vAvg*1.2?'放量':vNow<vAvg*.8?'缩量':'正常';
